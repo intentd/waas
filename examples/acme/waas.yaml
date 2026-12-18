@@ -1,0 +1,19 @@
+# Acme's GitOps repository's waas.yaml: how waas runs, for all twelve
+# repositories. The catalog says what each delivers; the workflow
+# (delivery.yml) signs in to the registry and to Vault.
+services:
+  dir: services
+  catalog: services
+dashboards:
+  gitops:
+    name: Argo CD
+    url: "https://argocd.acme.dev/applications/argocd/{app}-{environment}"
+  deliveries:
+    name: Grafana
+    url: https://metrics.acme.dev/deliveries
+deliver:
+  # Every image signed with the Cloud KMS key, and its SBOM attested: kept in
+  # the registry, nothing in a public log. The policy's signing rule holds a
+  # repository's own waas.yaml to it.
+  signing:
+    key: gcpkms://projects/my-gcp-project/locations/global/keyRings/image-signing/cryptoKeys/images

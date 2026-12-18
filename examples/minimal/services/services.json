@@ -1,0 +1,24 @@
+{
+  "metadata": {
+    "description": "Every repository's services, one entry per service",
+    "environments": [
+      { "name": "staging", "branch": "dev", "domain": "shop-staging" },
+      { "name": "production", "branch": "main", "domain": "shop" }
+    ]
+  },
+  "repositories": {
+    "shop-web": {
+      "project": { "type": "nx", "version": "22.x" }
+    },
+    "shop-api": {
+      "project": { "type": "dotnet", "version": "9.0.x" },
+      "branches": { "develop": "staging", "main": "production" },
+      "values": { "image": { "repository": "image.repository", "tag": "image.tag" } }
+    }
+  },
+  "services": [
+    { "repository": "shop-web", "name": "storefront" },
+    { "repository": "shop-web", "name": "admin", "environments": ["staging"] },
+    { "repository": "shop-api", "name": "api", "project": { "run": "dotnet restore src/Api" } }
+  ]
+}

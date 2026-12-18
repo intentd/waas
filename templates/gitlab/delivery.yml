@@ -1,0 +1,82 @@
+# waas for GitLab CI/CD. Include it in .gitlab-ci.yml and a push to an
+# environment's branch delivers, as waas's GitHub workflow does:
+#
+#   include:
+#     - remote: https://raw.githubusercontent.com/intentd/waas/v0/templates/gitlab/delivery.yml
+#
+# waas-plan runs waas plan: whether the push delivers (its environment's
+# deliver_on: by default only a merged merge request's commit), and what each
+# service will do (unchanged, promoted or built), the pushes checked. It
+# writes the child pipeline waas-deliver runs: a job per service that
+# changes (waas deliver --plan), then one notice for the run.
+#
+# What waas does is waas.yaml's, at the project's root, and the GitOps
+# repository's: where the GitOps repository and the services file are, the
+# registry, how deliveries and notices run. The variables below are only how
+# the jobs run. Secrets (GIT_TOKEN, ARTIFACT_REGISTRY, SLACK_WEBHOOK_URL,
+# and WAAS_API_KEY when deliveries are recorded to an endpoint that doesn't
+# trust the jobs' OIDC tokens) are the project's CI/CD variables, or
+# GitLab's own secrets integration: waas reads its environment.
+
+variables:
+  # Where waas comes from: install.sh and templates/gitlab/deliver.yml are read here.
+  WAAS_SOURCE: https://raw.githubusercontent.com/intentd/waas/main
+  # The waas release, such as v1.2.3.
+  WAAS_VERSION: latest
+  # The image the plan and notify jobs run in; it needs sh, or apk to add
+  # curl, git and cosign.
+  WAAS_IMAGE: docker:cli
+  # The jobs the child pipeline includes, unless waas.yaml's gitlab.include
+  # names others: this template's own, of the same release.
+  WAAS_GITLAB_INCLUDE: $WAAS_SOURCE/templates/gitlab/deliver.yml
+  # Shell run before plan and each delivery: the registry sign-in. Set it
+  # with expand: false, so each job expands it itself: the child pipeline's
+  # variables are expanded in the trigger job, which has no CI_JOB_TOKEN.
+  #   WAAS_REGISTRY_LOGIN:
+  #     value: echo "$CI_JOB_TOKEN" | docker login -u gitlab-ci-token --password-stdin "$CI_REGISTRY"
+  #     expand: false
+  WAAS_REGISTRY_LOGIN: ''
+  # deliver_on: merged asks GitLab's API which merge request a push merged,
+  # with WAAS_GITLAB_TOKEN (a token that reads the project, as a CI/CD
+  # variable); without it, the commit's message is read ("See merge request").
+  # The audience of WAAS_ID_TOKEN, the job's OIDC token.
+  WAAS_ID_TOKEN_AUDIENCE: $CI_SERVER_URL
+
+stages: [plan, deliver]
+
+.waas-cli:
+  image: $WAAS_IMAGE
+  before_script:
+    - if command -v apk >/dev/null; then apk add --no-cache curl git cosign >/dev/null; fi
+    - curl -fsSL --retry 3 "$WAAS_SOURCE/install.sh" | WAAS_INSTALL_DIR=/usr/local/bin sh
+
+waas-plan:
+  extends: .waas-cli
+  stage: plan
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
+  services: [docker:dind]
+  variables:
+    DOCKER_TLS_CERTDIR: /certs
+  id_tokens:
+    WAAS_ID_TOKEN:
+      aud: $WAAS_ID_TOKEN_AUDIENCE
+  script:
+    - eval "$WAAS_REGISTRY_LOGIN"
+    - waas plan --set gitlab.pipeline=waas-deliveries.yml --output plan.json
+  artifacts:
+    paths: [plan.json, waas-deliveries.yml]
+    expire_in: 1 day
+
+waas-deliver:
+  stage: deliver
+  needs: [waas-plan]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
+  variables:
+    PARENT_PIPELINE_ID: $CI_PIPELINE_ID
+  trigger:
+    include:
+      - artifact: waas-deliveries.yml
+        job: waas-plan
+    strategy: depend

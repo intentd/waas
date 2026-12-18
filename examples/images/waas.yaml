@@ -1,0 +1,6 @@
+# The images repository's waas.yaml: its services are in the GitOps
+# repository's catalog.
+gitops:
+  repo: acme/gitops
+services:
+  from: gitops

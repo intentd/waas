@@ -1,0 +1,54 @@
+name: 'waas Notify'
+description: >-
+  Runs waas notify once after every delivery: one notice for the run, a line for each service, when something
+  changed or failed. Without a webhook, nothing is sent.
+
+inputs:
+  webhook_url:
+    description: 'The Slack incoming webhook. Empty: nothing is sent'
+    required: false
+    default: ''
+  status:
+    description: "How the deliveries ended: the deliver job's result"
+    required: false
+    default: ''
+  set:
+    description: "Settings over waas.yaml's, one path=value a line, as waas --set takes them, such as gitops.repo=acme/gitops"
+    required: false
+    default: ''
+
+runs:
+  using: "composite"
+  steps:
+    - name: Collect the deliveries' results
+      uses: actions/download-artifact@v4
+      with:
+        pattern: waas-result-*
+        path: ${{ runner.temp }}/waas-results
+
+    # The repository's waas.yaml, for its notify settings.
+    - name: Checkout waas.yaml
+      uses: actions/checkout@v5
+      with:
+        sparse-checkout: |
+          waas.yaml
+          waas.yml
+          waas.json
+        sparse-checkout-cone-mode: false
+
+    - name: Set up the waas CLI
+      uses: intentd/waas/templates/github/setup-waas@main
+
+    - name: Notify
+      shell: bash
+      env:
+        SLACK_WEBHOOK_URL: ${{ inputs.webhook_url }}
+        STATUS: ${{ inputs.status }}
+        SET: ${{ inputs.set }}
+      run: |
+        set -euo pipefail
+        sets=()
+        while IFS= read -r line; do
+          [ -n "$line" ] && sets+=(--set "$line")
+        done <<< "$SET"
+        waas notify "${sets[@]}" --kind workload --status "$STATUS" --results "$RUNNER_TEMP/waas-results"

@@ -1,0 +1,34 @@
+metadata:
+  description: Every repository's services, one entry per service
+  environments:
+    - name: staging
+      branch: dev
+      domain: shop-staging
+    - name: production
+      branch: main
+      domain: shop
+
+repositories:
+  shop-web:
+    project: { type: nx, version: "22.x" }
+  shop-api:
+    project: { type: dotnet, version: "9.0.x" }
+    branches:
+      develop: staging
+      main: production
+    # Its chart takes image.repository and image.tag; waas writes both. shop-web keeps the default, the tag alone.
+    values:
+      image:
+        repository: image.repository
+        tag: image.tag
+
+services:
+  - repository: shop-web
+    name: storefront
+  - repository: shop-web
+    name: admin
+    environments: [staging]
+  - repository: shop-api
+    name: api
+    # Restored where its project is, instead of dotnet restore at the root.
+    project: { run: dotnet restore src/Api }

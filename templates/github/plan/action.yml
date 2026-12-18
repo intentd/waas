@@ -1,0 +1,65 @@
+name: 'waas Plan'
+description: >-
+  Runs waas plan: the environment the pushed branch delivers to, whether its deliver_on takes this push, and what
+  each service there will do (unchanged, promoted or built), with the registry and the GitOps repository checked
+  to take the pushes. The plan is kept as the artifact waas-plan, for each delivery. Sign in to the registry
+  before this step.
+
+inputs:
+  file:
+    description: "waas's settings, waas.yaml, or a directory holding one. Empty: the repository's, at its root, when there is one"
+    required: false
+    default: ''
+  set:
+    description: "Settings over waas.yaml's, one path=value a line, as waas --set takes them, such as gitops.repo=acme/gitops"
+    required: false
+    default: ''
+  offline:
+    description: "'true': plan from the services file alone, every service delivering"
+    required: false
+    default: 'false'
+
+outputs:
+  deliver:
+    description: "'true' when something delivers: the branch delivers somewhere, deliver_on takes the push, and a service changes"
+    value: ${{ steps.plan.outputs.deliver }}
+  environment:
+    description: 'The environment the branch delivers to'
+    value: ${{ steps.plan.outputs.environment }}
+  matrix:
+    description: 'The services that change, as a JSON list: one delivery each, by its "name"'
+    value: ${{ steps.plan.outputs.matrix }}
+
+runs:
+  using: "composite"
+  steps:
+    # The repository: its waas.yaml, and its services file with services.from
+    # repository.
+    - name: Checkout the repository
+      uses: actions/checkout@v5
+
+    - name: Set up the waas CLI
+      uses: intentd/waas/templates/github/setup-waas@main
+
+    - name: Plan
+      id: plan
+      shell: bash
+      env:
+        FILE: ${{ inputs.file }}
+        SET: ${{ inputs.set }}
+        OFFLINE: ${{ inputs.offline }}
+        WAAS_GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        sets=()
+        while IFS= read -r line; do
+          [ -n "$line" ] && sets+=(--set "$line")
+        done <<< "$SET"
+        waas plan -f "$FILE" "${sets[@]}" --offline="$OFFLINE" --output "$RUNNER_TEMP/plan.json"
+
+    - name: Keep the plan
+      uses: actions/upload-artifact@v4
+      with:
+        name: waas-plan
+        path: ${{ runner.temp }}/plan.json
+        retention-days: 1

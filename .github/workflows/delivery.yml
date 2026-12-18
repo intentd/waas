@@ -1,0 +1,125 @@
+name: waas
+
+# One way to call waas from GitHub Actions: plan, a delivery per service that
+# changes, then one notice. Every decision is the CLI's; this file only wires
+# it. Copy it into your GitOps repository to set your organization's defaults,
+# or to sign in to your registry your own way.
+
+on:
+  workflow_call:
+    inputs:
+      file:
+        description: "waas's settings, waas.yaml, or a directory holding one. Empty: the repository's, at its root, when there is one"
+        required: false
+        type: string
+        default: ''
+      set:
+        description: "Settings over waas.yaml's, one path=value a line, as waas --set takes them, such as gitops.repo=acme/gitops"
+        required: false
+        type: string
+        default: ''
+      dry-run:
+        description: 'Plan only, as terraform plan does: the run shows what each service would do, and delivers nothing'
+        required: false
+        type: boolean
+        default: false
+      offline:
+        description: 'Plan from the services file alone, without reading the GitOps repository or checking the registry: every service delivers'
+        required: false
+        type: boolean
+        default: false
+      registry:
+        description: 'The registry host docker signs in to, such as ghcr.io, as registry_username with the secret REGISTRY_PASSWORD (else the job token). Empty: no sign-in'
+        required: false
+        type: string
+        default: ''
+      registry_username:
+        description: 'The user for registry. Empty: the actor'
+        required: false
+        type: string
+        default: ''
+      jig_version:
+        description: "The jig release for the services' jig tests, such as v0.1.0. Empty: the latest"
+        required: false
+        type: string
+        default: ''
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    # Only a push delivers: a pull request's run.
+    # Which pushes deliver is the services file's deliver_on.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    # The secrets are the caller's (secrets: inherit).
+    env:
+      GIT_TOKEN: ${{ secrets.GIT_TOKEN }}
+      ARTIFACT_REGISTRY: ${{ secrets.ARTIFACT_REGISTRY }}
+    outputs:
+      deliver: ${{ steps.plan.outputs.deliver }}
+      environment: ${{ steps.plan.outputs.environment }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Sign in to the registry
+        if: inputs.registry != ''
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ inputs.registry }}
+          username: ${{ inputs.registry_username || github.actor }}
+          password: ${{ secrets.REGISTRY_PASSWORD || github.token }}
+
+      - name: Plan
+        id: plan
+        uses: intentd/waas/templates/github/plan@main
+        with:
+          file: ${{ inputs.file }}
+          set: ${{ inputs.set }}
+          offline: ${{ inputs.offline }}
+
+  deliver:
+    name: deliver-${{ needs.plan.outputs.environment }} (${{ matrix.service.name }})
+    needs: [plan]
+    if: inputs.dry-run == false && needs.plan.outputs.deliver == 'true'
+    environment: ${{ needs.plan.outputs.environment }}
+    runs-on: ubuntu-latest
+    env:
+      GIT_TOKEN: ${{ secrets.GIT_TOKEN }}
+      ARTIFACT_REGISTRY: ${{ secrets.ARTIFACT_REGISTRY }}
+      WAAS_API_KEY: ${{ secrets.WAAS_API_KEY }}
+    strategy:
+      matrix:
+        service: ${{ fromJson(needs.plan.outputs.matrix) }}
+      fail-fast: false
+    steps:
+      - name: Sign in to the registry
+        if: inputs.registry != ''
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ inputs.registry }}
+          username: ${{ inputs.registry_username || github.actor }}
+          password: ${{ secrets.REGISTRY_PASSWORD || github.token }}
+
+      - name: Deliver ${{ matrix.service.name }}
+        uses: intentd/waas/templates/github/deliver@main
+        with:
+          service: ${{ matrix.service.name }}
+          file: ${{ inputs.file }}
+          set: ${{ inputs.set }}
+          jig_version: ${{ inputs.jig_version }}
+
+  # One notice for the run, from every service's result: sent when a delivery
+  # changed something or failed.
+  notify:
+    needs: [plan, deliver]
+    runs-on: ubuntu-latest
+    if: always() && inputs.dry-run == false && needs.plan.outputs.deliver == 'true' && needs.deliver.result != 'skipped'
+    steps:
+      - name: Notify
+        uses: intentd/waas/templates/github/notify@main
+        with:
+          webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
+          status: ${{ needs.deliver.result }}
+          set: ${{ inputs.set }}

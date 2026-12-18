@@ -1,0 +1,9 @@
+# Dependabot opens a pull request into intake for each new image release.
+# Merged there, nothing delivers: intake is where the platform team checks
+# and accepts versions, with its own CI on those pull requests if it likes.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directories: ["/keycloak", "/otel-collector", "/kyverno"]
+    target-branch: intake
+    schedule: { interval: weekly }

@@ -1,0 +1,224 @@
+{
+  "metadata": {
+    "description": "Every repository's services, one entry per service",
+    "notes": [
+      "A repository is looked up here by its name (\"repository\"); its calling workflow needs no services file of its own",
+      "One entry for a repository delivers as a polyrepo under the entry's \"name\"; several deliver as a monorepo",
+      "\"name\" is what a service delivers as (the <name>-<domain> values key and image)",
+      "requires and notes are optional, for the people reading this file: waas doesn't act on them. requires lists the platform services an entry needs; their wiring is in the GitOps values and ExternalSecrets",
+      "\"repositories\" holds a repository's defaults, merged under each of its entries; an entry's own fields win, and \"project\" merges key by key",
+      "Build options per entry or repository: project {type, version, image, name (the Nx project, defaults to name), run (instead of the type's commands)}, build {dockerfile, target, context, args, secrets}, environments, promote (false, or {from, service})"
+    ],
+    "maintainer": "platform-team",
+    "default_environments": [
+      "staging",
+      "production"
+    ],
+    "environments": [
+      {
+        "name": "staging",
+        "branch": "dev",
+        "domain": "acme-dev"
+      },
+      {
+        "name": "production",
+        "branch": "main",
+        "domain": "acme-prod"
+      }
+    ]
+  },
+  "policy": {
+    "on_violation": "warn",
+    "base_images": {
+      "on_violation": "deny",
+      "allow": [
+        { "image": "mcr.microsoft.com/dotnet/aspnet", "version": ">= 10.0, < 11" },
+        { "image": "mcr.microsoft.com/dotnet/runtime-deps", "version": ">= 10.0, < 11" },
+        { "image": "nginx", "version": "^1.27" }
+      ],
+      "environments": {
+        "staging": { "on_violation": "warn" }
+      }
+    },
+    "image_scan": {
+      "on_violation": "deny",
+      "trivy": "v0.77.0",
+      "severity": ["CRITICAL", "HIGH"],
+      "ignore_unfixed": true,
+      "ignore_files": {
+        "payments": "services/security/payments.trivyignore"
+      },
+      "environments": {
+        "staging": { "on_violation": "warn" }
+      }
+    },
+    "signing": { "on_violation": "deny", "sbom": true },
+    "exceptions": [
+      { "service": "ledger", "rule": "base_images", "reason": "on .NET 8 until the ledger migration", "until": "2027-03-31" }
+    ]
+  },
+  "repositories": {
+    "acme-backend": {
+      "project": {
+        "type": "dotnet",
+        "version": "10.0.x"
+      },
+      "requires": [
+        "mongodb"
+      ]
+    },
+    "acme-frontend": {
+      "project": {
+        "type": "nx",
+        "version": "24.18.x"
+      }
+    }
+  },
+  "services": [
+    {
+      "repository": "acme-backend",
+      "name": "api",
+      "project": { "run": "dotnet restore Acme.Api" }
+    },
+    {
+      "repository": "acme-backend",
+      "name": "jobs",
+      "project": { "run": "dotnet restore Acme.Jobs" }
+    },
+    {
+      "repository": "acme-backend",
+      "name": "billing",
+      "project": { "run": "dotnet restore Acme.Billing" }
+    },
+    {
+      "repository": "acme-frontend",
+      "name": "account"
+    },
+    {
+      "repository": "acme-frontend",
+      "name": "admin"
+    },
+    {
+      "repository": "acme-frontend",
+      "name": "partner"
+    },
+    {
+      "repository": "acme-frontend",
+      "name": "storefront"
+    },
+    {
+      "repository": "acme-frontend",
+      "name": "support"
+    },
+    {
+      "repository": "acme-frontend",
+      "name": "checkout"
+    },
+    {
+      "repository": "acme-frontend",
+      "name": "merchant"
+    },
+    {
+      "repository": "acme-frontend",
+      "name": "reports"
+    },
+    {
+      "repository": "acme-identity",
+      "name": "identity",
+      "requires": [
+        "postgres",
+        "rabbitmq",
+        "mongodb",
+        "gcs"
+      ],
+      "project": {
+        "type": "dotnet",
+        "version": "10.0.x",
+        "run": "dotnet restore Acme.Identity"
+      }
+    },
+    {
+      "repository": "acme-search",
+      "name": "search",
+      "project": "generic",
+      "build": { "target": "api" },
+      "requires": [
+        "postgres",
+        "redis"
+      ],
+      "notes": "The search API; its Dockerfile's api stage. Staging searches a sandbox catalog"
+    },
+    {
+      "repository": "acme-gateway",
+      "name": "gateway",
+      "project": "generic",
+      "requires": [],
+      "notes": "The reverse proxy in front of the APIs, on its own host gateway.acme.dev"
+    },
+    {
+      "repository": "acme-admin",
+      "name": "adminapi",
+      "project": "generic",
+      "requires": [
+        "postgres",
+        "rabbitmq",
+        "mongodb"
+      ],
+      "notes": "Admin, notification and audit in one host; adminapi because admin-acme-dev is the admin frontend"
+    },
+    {
+      "repository": "acme-payments",
+      "name": "payments",
+      "project": "generic",
+      "requires": [
+        "mongodb"
+      ],
+      "notes": "Payment providers behind one contract; webhooks off in staging"
+    },
+    {
+      "repository": "acme-orders",
+      "name": "orders",
+      "project": "generic",
+      "requires": [
+        "postgres"
+      ],
+      "notes": "The gateway's /orders; its own PostgreSQL database, migrated at startup"
+    },
+    {
+      "repository": "acme-promotions",
+      "name": "promotions",
+      "project": "generic",
+      "requires": [
+        "mongodb"
+      ],
+      "notes": "The gateway's /promotions; every offer off by default"
+    },
+    {
+      "repository": "acme-inventory",
+      "name": "inventory",
+      "project": "generic",
+      "notes": "orders' /inventory/v1 (sandbox in staging); one replica: reservations are in memory"
+    },
+    {
+      "repository": "acme-partner-api",
+      "name": "partner-api",
+      "project": {
+        "type": "dotnet",
+        "version": "10.0.x",
+        "run": "dotnet restore Acme.PartnerApi"
+      },
+      "notes": "The partners' entry point: api.<domain>/orders, forwarded to orders after identity checks the key"
+    },
+    {
+      "repository": "acme-ledger",
+      "name": "ledger",
+      "project": "generic",
+      "requires": [
+        "postgres",
+        "rabbitmq",
+        "mongodb"
+      ],
+      "notes": "Replaces billing through staged switches; its staging entry stays disabled until then"
+    }
+  ]
+}

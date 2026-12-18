@@ -1,0 +1,48 @@
+#!/bin/sh
+# Delivers a repository from any CI, or a laptop: what waas's GitHub workflow
+# and GitLab template do, in plain shell. Run it at the repository's root
+# after a push to an environment's branch, signed in to the registry.
+#
+# Settings, from the environment:
+#   GITOPS_REPO     the GitOps repository, owner/name or a git URL
+#   GITOPS_HOST     its host, for owner/name (default github.com)
+#   GIT_USER        the user GIT_TOKEN goes with (default x-access-token;
+#                   oauth2 for GitLab)
+#   GIT_TOKEN, ARTIFACT_REGISTRY, and optionally SLACK_WEBHOOK_URL and
+#   WAAS_API_KEY (for waas.yaml's dashboards.deliveries): from wherever you
+#   keep them (vault read, a cloud's CLI), exported before this runs
+#
+# The run comes from the CI when waas knows it (GitHub Actions, GitLab), else
+# from WAAS_REPOSITORY, WAAS_BRANCH, WAAS_COMMIT and WAAS_RUN, else from git.
+set -eu
+
+: "${GITOPS_REPO:?the GitOps repository}"
+host=${GITOPS_HOST:-github.com}
+user=${GIT_USER:-x-access-token}
+
+# Needs curl, cosign (to verify the CLI), git, docker and jq.
+curl -fsSL https://raw.githubusercontent.com/intentd/waas/v0/install.sh | sh
+PATH="$HOME/.local/bin:$PATH"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# The plan says what each service will do, as terraform plan does: the
+# services file from the GitOps repository (the repository's own, else its
+# entries in the catalog), its values read, the pushes checked. Only what
+# changes delivers.
+# Its settings are waas.yaml's, here given with --set instead.
+set -- --set services.from=gitops --set services.dir=services --set services.catalog=services \
+  --set gitops.repo="$GITOPS_REPO" --set gitops.host="$host" --set gitops.user="$user"
+waas plan "$@" > "$work/plan.json"
+
+# One delivery per service that changes; each records itself and writes its
+# result, and a failure doesn't stop the others.
+status=0
+for service in $(jq -r '.services[] | select(.action != "unchanged") | .name' "$work/plan.json"); do
+  waas deliver "$@" --plan "$work/plan.json" --service "$service" --result "$work/results/$service.json" || status=1
+done
+
+# One notice for the run, when something changed or failed.
+waas notify --kind workload --results "$work/results" || true
+exit $status

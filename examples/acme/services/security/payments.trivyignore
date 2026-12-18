@@ -1,0 +1,6 @@
+# payments' accepted vulnerabilities, reviewed by the platform team (CODEOWNERS).
+# One ID per line, with why it's accepted and until when; exp: makes Trivy
+# report it again after that date.
+
+# libexpat in the base image: payments never parses XML. Revisit with .NET 10.0.3.
+CVE-2026-12345 exp:2027-02-28

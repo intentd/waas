@@ -1,0 +1,17 @@
+# Every push plans; only a merged pull request into dev or main delivers.
+# intake is no environment's branch, so a merge there delivers nothing.
+name: Deliver
+
+on:
+  push:
+    branches: [intake, dev, main]
+
+jobs:
+  deliver:
+    uses: intentd/waas/.github/workflows/delivery.yml@v0
+    permissions:
+      id-token: write
+      contents: read
+      packages: write
+      pull-requests: read  # deliver_on: merged asks which pull request a push merged
+    secrets: inherit

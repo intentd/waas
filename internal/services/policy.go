@@ -1,0 +1,233 @@
+package services
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/intentd/waas/internal/policy"
+)
+
+// parsePolicy reads "policy", the platform's rules (package policy): each
+// on_violation one of policy.Values, each allowed image a reference without
+// a tag, each version a constraint, each environment and service an existing
+// name in this file, each exception naming a rule, with a reason and an
+// until date. nil when unset.
+func parsePolicy(root object, environments, services []string) *policy.Policy {
+	po, ok := root.Object("policy", "an object of rules")
+	if !ok {
+		return nil
+	}
+	p := &policy.Policy{OnViolation: onViolation(po, "on_violation")}
+	if bo, ok := po.Object(policy.BaseImages, "an object: {allow: [...]}"); ok {
+		r := &policy.BaseImageRule{Rule: parseRule(bo, environments, services)}
+		for _, a := range bo.Objects("allow", "a list of images", "an object: {image: ..., version: ...}") {
+			allowed := policy.Allowed{Image: a.Text("image"), Version: a.Text("version")}
+			checkAllowedImage(a, allowed.Image)
+			if a.Has("version") {
+				if _, err := policy.ParseConstraint(allowed.Version); err != nil {
+					a.add("%s: %v", a.path("version"), err)
+				}
+			}
+			r.Allow = append(r.Allow, allowed)
+		}
+		if len(r.Allow) == 0 {
+			bo.add("%s must list at least one image", bo.path("allow"))
+		}
+		p.BaseImages = r
+	}
+	if so, ok := po.Object(policy.ImageScan, "an object: {on_violation: ...}"); ok {
+		p.ImageScan = parseImageScan(so, environments, services)
+	}
+	if so, ok := po.Object(policy.Signing, "an object: {on_violation: ..., sbom: true}"); ok {
+		p.Signing = &policy.SigningRule{Rule: parseRule(so, environments, services), SBOM: so.Bool("sbom")}
+	}
+	if bo, ok := po.Object(policy.Blackout, "an object: {dates, timezone, message, ...}"); ok {
+		p.Blackout = parseBlackout(bo, environments, services)
+	}
+	if dwo, ok := po.Object(policy.DeliveryWindow, "an object: {schedule, duration, timezone, message, ...}"); ok {
+		p.DeliveryWindow = parseDeliveryWindow(dwo, environments, services)
+	}
+
+	p.Exceptions = parseExceptions(po, services)
+	return p
+}
+
+// parseBlackout parses and validates a blackout policy rule.
+func parseBlackout(o object, environments, services []string) *policy.BlackoutRule {
+	r := &policy.BlackoutRule{
+		Rule:     parseRule(o, environments, services),
+		Timezone: o.Text("timezone"),
+		Message:  o.Text("message"),
+	}
+
+	for _, d := range o.Objects("dates", "a list", "an object: {from, until}") {
+		r.Dates = append(r.Dates, policy.DateRange{
+			From:  d.Text("from"),
+			Until: d.Text("until"),
+		})
+	}
+
+	if err := r.Validate(); err != nil {
+		o.add("%s: %v", o.At, err)
+	}
+
+	r.PrintWarnings()
+	return r
+}
+
+// parseDeliveryWindow parses and validates a delivery_window policy rule.
+func parseDeliveryWindow(o object, environments, services []string) *policy.DeliveryWindowRule {
+	r := &policy.DeliveryWindowRule{
+		Rule:     parseRule(o, environments, services),
+		Schedule: o.Text("schedule"),
+		Duration: o.Text("duration"),
+		Timezone: o.Text("timezone"),
+		Message:  o.Text("message"),
+	}
+
+	if err := r.Validate(); err != nil {
+		o.add("%s: %v", o.At, err)
+	}
+
+	return r
+}
+
+// parseImageScan reads image_scan: a Trivy release (vX.Y.Z), severities
+// Trivy knows, and ignore files inside the GitOps repository.
+func parseImageScan(o object, environments, services []string) *policy.ImageScanRule {
+	r := &policy.ImageScanRule{
+		Rule:          parseRule(o, environments, services),
+		Trivy:         o.Text("trivy"),
+		IgnoreUnfixed: o.Bool("ignore_unfixed"),
+	}
+	if r.Trivy != "" && !trivyRelease.MatchString(r.Trivy) {
+		o.add("%s: %q must be a Trivy release, such as v0.77.0", o.path("trivy"), r.Trivy)
+	}
+	for _, sev := range o.Texts("severity", "a list: [CRITICAL, HIGH]") {
+		if !slices.Contains(policy.Severities, sev) {
+			o.add("%s: %q must be one of %s", o.path("severity"), sev, strings.Join(policy.Severities, ", "))
+			continue
+		}
+		r.Severity = append(r.Severity, sev)
+	}
+	files := o.TextMap("ignore_files", "an object of each service's ignore file")
+	for _, service := range sortedKeys(files) {
+		if !slices.Contains(services, service) {
+			o.add("%s.%s is not a service: %v", o.path("ignore_files"), service, services)
+			continue
+		}
+		clean, err := policy.CleanIgnoreFile(files[service])
+		if err != nil {
+			o.add("%s.%s: %v", o.path("ignore_files"), service, err)
+			continue
+		}
+		if r.IgnoreFiles == nil {
+			r.IgnoreFiles = map[string]string{}
+		}
+		r.IgnoreFiles[service] = clean
+	}
+	return r
+}
+
+// trivyRelease is a Trivy release's tag.
+var trivyRelease = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
+
+// parseRule reads what every rule has: on_violation, each environment's,
+// and each service's.
+func parseRule(o object, environments, services []string) policy.Rule {
+	r := policy.Rule{OnViolation: onViolation(o, "on_violation")}
+	if envs, ok := o.Object("environments", "an object of environments"); ok {
+		r.Environments = map[string]policy.Environment{}
+		for _, name := range envs.Keys() {
+			if !slices.Contains(environments, name) {
+				envs.add("%s is not an environment: %v", envs.path(name), environments)
+				continue
+			}
+			if e, ok := envs.Object(name, "an object: {on_violation: ...}"); ok {
+				r.Environments[name] = policy.Environment{OnViolation: onViolation(e, "on_violation")}
+			}
+		}
+	}
+	if svcs, ok := o.Object("services", "an object of services, by their names in this file"); ok {
+		r.Services = map[string]policy.Service{}
+		for _, name := range svcs.Keys() {
+			if !slices.Contains(services, name) {
+				svcs.add("%s is not a service: %v", svcs.path(name), services)
+				continue
+			}
+			if s, ok := svcs.Object(name, "an object: {on_violation: ...}"); ok {
+				r.Services[name] = policy.Service{OnViolation: onViolation(s, "on_violation")}
+			}
+		}
+	}
+	return r
+}
+
+// parseExceptions parses and validates policy exceptions.
+func parseExceptions(po object, services []string) []policy.Exception {
+	var exceptions []policy.Exception
+
+	for _, e := range po.Objects("exceptions", "a list", "an object: {service, rule, reason, until}") {
+		x := policy.Exception{
+			Service: e.Text("service"),
+			Rule:    e.Text("rule"),
+			Reason:  e.Text("reason"),
+			Until:   e.Text("until"),
+		}
+
+		if x.Service == "" {
+			e.add("%s is missing its service", e.At)
+		} else if !slices.Contains(services, x.Service) {
+			e.add("%s: %q is not a service: %v", e.path("service"), x.Service, services)
+		}
+		if !slices.Contains(policy.Rules, x.Rule) {
+			e.add("%s must be a rule: %s", e.path("rule"), strings.Join(policy.Rules, ", "))
+		}
+		if x.Reason == "" {
+			e.add("%s is missing its reason: why the service is excused", e.At)
+		}
+		if _, err := policy.ParseDate(x.Until); err != nil {
+			e.add("%s: %v; an exception ends", e.path("until"), err)
+		}
+
+		exceptions = append(exceptions, x)
+	}
+
+	return exceptions
+}
+
+// onViolation is the on_violation at key, one of policy.Values. An unquoted
+// off reads as false in YAML 1.1, as the file is read: false is off.
+func onViolation(o object, key string) policy.OnViolation {
+	b, isBool := o.Raw(key).(bool)
+	if isBool && !b {
+		return policy.Off
+	}
+	v := policy.OnViolation("")
+	if !isBool {
+		v = policy.OnViolation(o.Text(key))
+	}
+	if isBool || (v != "" && !v.Valid()) {
+		names := make([]string, len(policy.Values))
+		for i, ok := range policy.Values {
+			names[i] = string(ok)
+		}
+		o.add("%s must be %s", o.path(key), strings.Join(names, ", "))
+	}
+	return v
+}
+
+// checkAllowedImage checks an allowed image: set, and without a tag or a
+// digest (the version says which tags).
+func checkAllowedImage(o object, image string) {
+	name := strings.TrimSuffix(image, "/*")
+	switch {
+	case image == "":
+		o.add("%s is missing its image", o.At)
+	case strings.Contains(name, "@") || strings.LastIndex(name, ":") > strings.LastIndex(name, "/"):
+		o.add("%s: %q has a tag or digest; name the image alone, and its versions in version", o.path("image"), image)
+	case strings.Contains(name, "*"):
+		o.add("%s: %q: a pattern is a prefix ending in /*", o.path("image"), image)
+	}
+}

@@ -1,0 +1,139 @@
+# Acme's copy of waas's workflow, in its GitOps repository
+# (.github/workflows/delivery.yml): the organization's defaults, and its own
+# registry sign-in. Every service repository calls it (deliver.yml) and
+# passes nothing; the catalog says what each one delivers, and waas.yaml how
+# waas runs.
+name: waas
+
+on:
+  workflow_call:
+    inputs:
+      dry-run:
+        description: 'Plan only, as terraform plan does: the run shows what each service would do, and delivers nothing'
+        required: false
+        type: boolean
+        default: false
+      offline:
+        description: 'Plan from the services file alone, without reading the GitOps repository or checking the registry: every service delivers'
+        required: false
+        type: boolean
+        default: false
+
+env:
+  GITOPS_REPO: acme/gitops
+  # Where the images go, and Google's Workload Identity: variables, not secrets.
+  REGISTRY: europe-docker.pkg.dev
+  WORKLOAD_IDENTITY_PROVIDER: ${{ vars.WORKLOAD_IDENTITY_PROVIDER }}
+  WORKLOAD_SA_EMAIL: ${{ vars.WORKLOAD_SA_EMAIL }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    # Only a push delivers: a pull request's run.
+    # Which pushes deliver is the services file's deliver_on.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      deliver: ${{ steps.plan.outputs.deliver }}
+      environment: ${{ steps.plan.outputs.environment }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      # The plan checks the registry takes the pushes: it signs in as the
+      # deliveries do.
+      - name: Sign in to Google Cloud
+        id: google
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.WORKLOAD_SA_EMAIL }}
+          token_format: access_token
+
+      - name: Sign in to the registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: oauth2accesstoken
+          password: ${{ steps.google.outputs.access_token }}
+
+      # The secrets, from Vault into the job's environment, masked: waas
+      # reads its environment.
+      - name: Read the secrets
+        uses: hashicorp/vault-action@v3
+        with:
+          url: ${{ secrets.VAULT_ADDR }}
+          method: jwt
+          role: ${{ secrets.VAULT_ROLE }}
+          secrets: |
+            secret/data/deliver GIT_TOKEN ;
+            secret/data/deliver ARTIFACT_REGISTRY
+
+      - name: Plan
+        id: plan
+        uses: intentd/waas/templates/github/plan@main
+        with:
+          # The rest is waas.yaml's: the GitOps repository's, and a
+          # repository's own (a polyrepo's repository: { monorepo: false }).
+          set: |
+            gitops.repo=${{ env.GITOPS_REPO }}
+            services.from=gitops
+          offline: ${{ inputs.offline }}
+
+  deliver:
+    name: deliver-${{ needs.plan.outputs.environment }} (${{ matrix.service.name }})
+    needs: [plan]
+    if: inputs.dry-run == false && needs.plan.outputs.deliver == 'true'
+    environment: ${{ needs.plan.outputs.environment }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: ${{ fromJson(needs.plan.outputs.matrix) }}
+      fail-fast: false
+    steps:
+      - name: Sign in to Google Cloud
+        id: google
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.WORKLOAD_SA_EMAIL }}
+          token_format: access_token
+
+      - name: Sign in to the registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: oauth2accesstoken
+          password: ${{ steps.google.outputs.access_token }}
+
+      # The secrets, from Vault into the job's environment, masked: waas
+      # reads its environment.
+      - name: Read the secrets
+        uses: hashicorp/vault-action@v3
+        with:
+          url: ${{ secrets.VAULT_ADDR }}
+          method: jwt
+          role: ${{ secrets.VAULT_ROLE }}
+          secrets: |
+            secret/data/deliver GIT_TOKEN ;
+            secret/data/deliver ARTIFACT_REGISTRY
+
+      - name: Deliver ${{ matrix.service.name }}
+        uses: intentd/waas/templates/github/deliver@main
+        with:
+          service: ${{ matrix.service.name }}
+          set: gitops.repo=${{ env.GITOPS_REPO }}
+
+  # One notice for the run, from every service's result: sent when a delivery
+  # changed something or failed.
+  notify:
+    needs: [plan, deliver]
+    runs-on: ubuntu-latest
+    if: always() && inputs.dry-run == false && needs.plan.outputs.deliver == 'true' && needs.deliver.result != 'skipped'
+    steps:
+      - name: Notify
+        uses: intentd/waas/templates/github/notify@main
+        with:
+          webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
+          status: ${{ needs.deliver.result }}
