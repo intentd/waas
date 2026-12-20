@@ -69,7 +69,7 @@ type Matrix struct {
 //     delivers as a polyrepo under its name, several as a monorepo.
 func Resolve(r Request) (*Matrix, error) {
 	if r.ByName {
-		return byName(r), nil
+		return r.byName(), nil
 	}
 	f, err := Load(r.File)
 	fromCatalog := false
@@ -81,7 +81,7 @@ func Resolve(r Request) (*Matrix, error) {
 			}
 			fromCatalog = true
 		case !r.Monorepo:
-			return byName(r), nil
+			return r.byName(), nil
 		default:
 			return nil, fmt.Errorf("services file %s not found, and %s is not in the catalog %s", r.shown(r.File), r.Repository, r.shown(r.Catalog))
 		}
@@ -145,7 +145,7 @@ func Resolve(r Request) (*Matrix, error) {
 	return m, nil
 }
 
-func byName(r Request) *Matrix {
+func (r Request) byName() *Matrix {
 	one := Entries{{"name": r.Service}}
 	m := &Matrix{Monorepo: r.Monorepo, All: one, Environments: map[string]Entries{}, Routes: deliverOn(defaultRoutes(), defaultDeliverOn()), Signing: r.Signing}
 	if !r.Monorepo {
