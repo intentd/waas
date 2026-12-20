@@ -25,6 +25,13 @@ func (e Entry) Text(key string) string { return e.fields().Text(key) }
 // fields reads the entry's fields, checked when the file was read.
 func (e Entry) fields() object { return fields("service", e) }
 
+// Monorepo reports whether the repository is configured as a monorepo.
+// An omitted setting defaults to true.
+func (e Entry) Monorepo() bool {
+	v, ok := e["monorepo"].(bool)
+	return !ok || v
+}
+
 // What a plan adds to each entry.
 const (
 	fieldDeliveryName = "delivery_name"
@@ -42,7 +49,7 @@ const (
 )
 
 // planFields are the fields a plan adds to an entry.
-var planFields = []string{fieldDeliveryName, fieldPromotion, fieldGitOps, fieldProposal, fieldAction,
+var planFields = []string{fieldDeliveryName, fieldPromotion, fieldNeeds, fieldGitOps, fieldProposal, fieldAction,
 	fieldCurrent, fieldNext, fieldReason, fieldWaiting, fieldPreflight, fieldPolicy}
 
 // DeliveryName is the service's values key and image name in the plan's
@@ -85,40 +92,122 @@ func (e Entry) promotes() bool { return e[fieldPromotion] != nil }
 // Needs describes the services that must be delivered before this
 // service can be delivered.
 type Needs struct {
-	Dependencies []string `json:"dependencies"`
-	Delay        string   `json:"delay,omitempty"`
-	Timeout      string   `json:"timeout,omitempty"`
+	Dependencies map[string]Dependency `json:"dependencies"`
+	Delay        string                `json:"delay,omitempty"`
+	Timeout      string                `json:"timeout,omitempty"`
+}
+
+// Dependency identifies a service required before delivery.
+type Dependency struct {
+	Repository string `json:"repository,omitempty"`
 }
 
 // Needs is the services this entry needs delivered before its own delivery.
-func (e Entry) Needs() (*Needs, error) {
+func (e Entry) Needs() (*Needs, []error) {
 	v, ok := e[fieldNeeds]
 	if !ok || v == nil {
 		return nil, nil
 	}
 
-	var needs Needs
+	needs := &Needs{
+		Dependencies: make(map[string]Dependency),
+	}
+	var errs []error
+
 	switch v := v.(type) {
 	case []any:
-		needs.Dependencies = make([]string, len(v))
+		// Shorthand: needs: [api, worker]
 		for i, dependency := range v {
 			name, ok := dependency.(string)
 			if !ok {
-				return nil, fmt.Errorf("needs[%d] must be a string", i)
+				errs = append(errs, fmt.Errorf("needs[%d] must be a string", i))
+				continue
 			}
-			needs.Dependencies[i] = name
+
+			if err := addDependency(needs.Dependencies, name); err != nil {
+				errs = append(errs, err)
+			}
 		}
+
+	case map[string]any:
+		// Full form: needs: { dependencies: ..., delay: ..., timeout: ... }
+		if raw, ok := v["dependencies"]; ok && raw != nil {
+			switch dependencies := raw.(type) {
+			case []any:
+				// Shorthand dependencies inside the full form.
+				for i, dependency := range dependencies {
+					name, ok := dependency.(string)
+					if !ok {
+						errs = append(errs, fmt.Errorf(
+							"needs.dependencies[%d] must be a string", i,
+						))
+						continue
+					}
+
+					if err := addDependency(needs.Dependencies, name); err != nil {
+						errs = append(errs, err)
+					}
+				}
+
+			default:
+				data, err := json.Marshal(dependencies)
+				if err != nil {
+					errs = append(errs, fmt.Errorf(
+						"needs.dependencies is not valid: %w", err,
+					))
+					break
+				}
+
+				if err := json.Unmarshal(data, &needs.Dependencies); err != nil {
+					errs = append(errs, fmt.Errorf(
+						"needs.dependencies is not valid: %w", err,
+					))
+				}
+			}
+		}
+
+		if delay, ok := v["delay"].(string); ok {
+			needs.Delay = delay
+		}
+		if timeout, ok := v["timeout"].(string); ok {
+			needs.Timeout = timeout
+		}
+
 	default:
-		raw, err := json.Marshal(v)
-		if err != nil {
-			return nil, fmt.Errorf("needs is not valid: %w", err)
-		}
-		if err := json.Unmarshal(raw, &needs); err != nil {
-			return nil, fmt.Errorf("needs is not valid: %w", err)
-		}
+		errs = append(errs, fmt.Errorf("needs must be a list or an object"))
+		return nil, errs
 	}
 
-	return &needs, nil
+	return needs, errs
+}
+
+func addDependency(dependencies map[string]Dependency, name string) error {
+	if _, exists := dependencies[name]; exists {
+		return fmt.Errorf("duplicate dependency %q", name)
+	}
+
+	dependencies[name] = Dependency{}
+	return nil
+}
+
+// SetNeeds sets the effective delivery dependencies for this plan entry.
+func (e Entry) SetNeeds(needs *Needs) {
+	if needs == nil {
+		delete(e, fieldNeeds)
+		return
+	}
+
+	value := map[string]any{
+		"dependencies": needs.Dependencies,
+	}
+	if needs.Delay != "" {
+		value["delay"] = needs.Delay
+	}
+	if needs.Timeout != "" {
+		value["timeout"] = needs.Timeout
+	}
+
+	e[fieldNeeds] = value
 }
 
 // Change is what an online plan found a service will do.

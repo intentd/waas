@@ -143,19 +143,30 @@ func TestEntryNeeds(t *testing.T) {
 		{
 			name:  "shorthand",
 			entry: Entry{"needs": []any{"api", "worker"}},
-			want:  &Needs{Dependencies: []string{"api", "worker"}},
+			want: &Needs{
+				Dependencies: map[string]Dependency{
+					"api":    {},
+					"worker": {},
+				},
+			},
 		},
 		{
 			name: "full",
 			entry: Entry{"needs": map[string]any{
-				"dependencies": []any{"api", "worker"},
-				"delay":        "10s",
-				"timeout":      "5m",
+				"dependencies": map[string]any{
+					"api":    map[string]any{"repository": "payments"},
+					"worker": map[string]any{"repository": "payments"},
+				},
+				"delay":   "10s",
+				"timeout": "5m",
 			}},
 			want: &Needs{
-				Dependencies: []string{"api", "worker"},
-				Delay:        "10s",
-				Timeout:      "5m",
+				Dependencies: map[string]Dependency{
+					"api":    {Repository: "payments"},
+					"worker": {Repository: "payments"},
+				},
+				Delay:   "10s",
+				Timeout: "5m",
 			},
 		},
 	}
@@ -170,5 +181,38 @@ func TestEntryNeeds(t *testing.T) {
 				t.Errorf("Needs() = %+v, want %+v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestEntry_SetNeeds(t *testing.T) {
+	e := Entry{"name": "web"}
+
+	e.SetNeeds(&Needs{
+		Dependencies: map[string]Dependency{
+			"api": {Repository: "payments"},
+		},
+		Delay:   "30s",
+		Timeout: "5m",
+	})
+
+	got, err := e.Needs()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := &Needs{
+		Dependencies: map[string]Dependency{
+			"api": {Repository: "payments"},
+		},
+		Delay:   "30s",
+		Timeout: "5m",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Needs() = %+v, want %+v", got, want)
+	}
+
+	e.SetNeeds(nil)
+	if _, exists := e[fieldNeeds]; exists {
+		t.Error("needs should be removed")
 	}
 }

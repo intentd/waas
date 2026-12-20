@@ -142,6 +142,9 @@ func Resolve(r Request) (*Matrix, error) {
 			}
 		}
 	}
+	for _, entries := range m.Environments {
+		entries.ResolveNeeds()
+	}
 	return m, nil
 }
 

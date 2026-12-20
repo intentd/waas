@@ -155,6 +155,44 @@ func PlanPush(r Request, branch string) (*Plan, error) {
 	return p, nil
 }
 
+// ResolveNeeds removes dependencies that do not need delivery in this plan.
+func (p *Plan) ResolveNeeds() {
+	p.Services.ResolveNeeds()
+}
+
+func (entries Entries) ResolveNeeds() {
+	actions := make(map[string]string, len(entries))
+	for _, e := range entries {
+		key := e.Repository() + "\x00" + e.Name()
+		actions[key] = e.Change().Action
+	}
+
+	for _, e := range entries {
+		needs, errs := e.Needs()
+		if len(errs) > 0 || needs == nil {
+			continue
+		}
+
+		repository := e.Repository()
+		dependencies := make(map[string]Dependency, len(needs.Dependencies))
+
+		for name, dependency := range needs.Dependencies {
+			dependencyRepository := dependency.Repository
+			if dependencyRepository == "" {
+				dependencyRepository = repository
+			}
+
+			key := dependencyRepository + "\x00" + name
+			if action, exists := actions[key]; exists && action != Unchanged {
+				dependencies[name] = dependency
+			}
+		}
+
+		needs.Dependencies = dependencies
+		e.SetNeeds(needs)
+	}
+}
+
 // Promotes says some service of the plan promotes.
 func (p *Plan) Promotes() bool {
 	return slices.ContainsFunc(p.Services, Entry.promotes)

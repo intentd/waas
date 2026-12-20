@@ -183,28 +183,50 @@ func changesSummary(p *services.Plan) string {
 }
 
 // gitopsSummary is where each service's image is written: the values file
-// (or the directory it is found in), the service's key, and the fields;
-// nothing for one that sets write: false. "" when no service delivers.
+// (or the directory it is found in), the service's key, the fields, and
+// its delivery dependencies; nothing for one that sets write: false.
+// "" when no service delivers.
 func gitopsSummary(entries services.Entries) string {
 	if len(entries) == 0 {
 		return ""
 	}
+
 	var b strings.Builder
-	b.WriteString("\n### GitOps\n\n| Service | Values | Key | Writes |\n|---|---|---|---|\n")
+	b.WriteString("\n### GitOps\n\n| Service | Values | Key | Writes | Needs |\n|---|---|---|---|---|\n")
+
 	for _, e := range entries {
+		needs, _ := e.Needs()
+
+		dependencies := "—"
+		if needs != nil && len(needs.Dependencies) > 0 {
+			names := make([]string, 0, len(needs.Dependencies))
+			for name, dependency := range needs.Dependencies {
+				if dependency.Repository != "" && dependency.Repository != e.Repository() {
+					name = dependency.Repository + "/" + name
+				}
+				names = append(names, name)
+			}
+			slices.Sort(names)
+			dependencies = strings.Join(names, ", ")
+		}
+
 		if !e.Writes() {
-			fmt.Fprintf(&b, "| `%s` | | | nothing: write: false |\n", e.Name())
+			fmt.Fprintf(&b, "| `%s` | | | nothing: write: false | %s |\n", e.Name(), dependencies)
 			continue
 		}
+
 		t, err := e.GitOps()
 		if err != nil {
 			continue
 		}
+
 		how := writes(t)
 		if pr, _ := e.PullRequest(); pr != nil {
 			how += ", in a pull request"
 		}
-		fmt.Fprintf(&b, "| `%s` | `%s` | `%s` | %s |\n", e.Name(), t.Path, dotted(t.Key), how)
+
+		fmt.Fprintf(&b, "| `%s` | `%s` | `%s` | %s | %s |\n",
+			e.Name(), t.Path, dotted(t.Key), how, dependencies)
 	}
 	return b.String()
 }

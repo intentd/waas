@@ -9,6 +9,8 @@ import (
 	"io"
 	"reflect"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -35,8 +37,7 @@ func Unmarshal(data []byte, out any) error {
 
 // Node decodes n into out for an UnmarshalYAML: n.Decode lets unknown
 // fields through, so they are found against out's type first. Both come
-// back as one *yaml.TypeError, which the decoder adds to the rest and goes
-// on, every line as written.
+// back as one *yaml.TypeError, ordered by their source line.
 func Node(n *yaml.Node, out any) error {
 	problems := unknownFields(n, reflect.TypeOf(out))
 	if err := n.Decode(out); err != nil {
@@ -46,18 +47,53 @@ func Node(n *yaml.Node, out any) error {
 		}
 		problems = append(problems, te.Errors...)
 	}
-	if len(problems) > 0 {
-		return &yaml.TypeError{Errors: problems}
+
+	if len(problems) == 0 {
+		return nil
 	}
-	return nil
+
+	sort.SliceStable(problems, func(i, j int) bool {
+		return problemLine(problems[i]) < problemLine(problems[j])
+	})
+
+	return &yaml.TypeError{Errors: problems}
+}
+
+func problemLine(problem string) int {
+	i := strings.Index(problem, ":")
+	if i < 0 {
+		return 0
+	}
+
+	line, err := strconv.Atoi(strings.TrimPrefix(problem[:i], "line "))
+	if err != nil {
+		return 0
+	}
+	return line
 }
 
 // unknownFields are the keys of n, and of the objects in it, that t
 // doesn't declare, worded as the decoder words them.
 func unknownFields(n *yaml.Node, t reflect.Type) []string {
-	for t.Kind() == reflect.Pointer {
+	unmarshaler := reflect.TypeOf((*yaml.Unmarshaler)(nil)).Elem()
+
+	// A custom unmarshaler owns validation of its YAML representation.
+	// It may accept shapes other than the Go type's underlying kind.
+	if t.Implements(unmarshaler) {
+		return nil
+	}
+
+	if t.Kind() == reflect.Pointer {
+		if t.Implements(unmarshaler) {
+			return nil
+		}
 		t = t.Elem()
 	}
+
+	if reflect.PointerTo(t).Implements(unmarshaler) {
+		return nil
+	}
+
 	var out []string
 	switch t.Kind() {
 	case reflect.Struct:

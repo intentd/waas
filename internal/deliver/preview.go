@@ -157,6 +157,7 @@ func PlanOnline(ctx context.Context, p *services.Plan, o Online) error {
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("plan: %w", err)
 	}
+	p.ResolveNeeds()
 	for _, e := range changing {
 		e.SetPreflighted()
 	}
