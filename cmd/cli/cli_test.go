@@ -31,7 +31,7 @@ func TestPlain(t *testing.T) {
 	}
 	var stdout, stderr bytes.Buffer
 	cmd := Command()
-	cmd.SetArgs([]string{"plan", "--offline", "--set", "services.file=" + file})
+	cmd.SetArgs([]string{"plan", "--offline", "--set", "services.from=repository", "--set", "services.file=" + file})
 	cmd.SetOut(&stdout)
 	cmd.SetErr(&stderr)
 	if err := cmd.Execute(); err != nil {

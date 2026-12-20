@@ -88,7 +88,7 @@ func TestPlan_Outputs(t *testing.T) {
 	if err := os.WriteFile(file, []byte(doc), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got := outputs(t, "plan", "--offline", "--set", "services.file="+file, "--branch", "main")
+	got := outputs(t, "plan", "--offline", "--set", "services.from=repository", "--set", "services.file="+file, "--branch", "main")
 	for k, want := range map[string]string{
 		"deliver": "true", "environment": "live", "domain": "l",
 		"promote_from_environment": "staging", "promote_from_domain": "s",
@@ -106,7 +106,7 @@ func TestPlan_Outputs(t *testing.T) {
 	}
 	// The branch defaults to GITHUB_REF_NAME.
 	t.Setenv("GITHUB_REF_NAME", "dev")
-	if got := outputs(t, "plan", "--offline", "--set", "services.file="+file); got["environment"] != "staging" {
+	if got := outputs(t, "plan", "--offline", "--set", "services.from=repository", "--set", "services.file="+file); got["environment"] != "staging" {
 		t.Errorf("from GITHUB_REF_NAME: %v", got["environment"])
 	}
 }
@@ -123,7 +123,7 @@ func TestPlan_OnlineOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan := func(args ...string) error {
-		return run(append([]string{"plan", "--ci", "plain", "--set", "services.file=" + file}, args...), io.Discard)
+		return run(append([]string{"plan", "--ci", "plain", "--set", "services.from=repository", "--set", "services.file=" + file}, args...), io.Discard)
 	}
 	if err := plan("--branch", "main"); err == nil || !strings.Contains(err.Error(), "or --offline") {
 		t.Errorf("online: %v", err)
@@ -151,7 +151,7 @@ func TestPlan_GitOpsSummary(t *testing.T) {
 	t.Setenv("GITHUB_ACTIONS", "true")
 	t.Setenv("GITHUB_OUTPUT", filepath.Join(dir, "out"))
 	t.Setenv("GITHUB_STEP_SUMMARY", summary)
-	if err := run([]string{"plan", "--offline", "--set", "services.file=" + file, "--branch", "main"}, &bytes.Buffer{}); err != nil {
+	if err := run([]string{"plan", "--offline", "--set", "services.from=repository", "--set", "services.file=" + file, "--branch", "main"}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(summary)
@@ -174,15 +174,15 @@ func TestPlan_SigningOutputs(t *testing.T) {
 	if err := os.WriteFile(f, []byte(`{"services": [{"name": "a"}]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got := outputs(t, "plan", "--offline", "--set", "services.file="+f, "--branch", "main", "--set", "deliver.signing.key=gcpkms://k")
+	got := outputs(t, "plan", "--offline", "--set", "services.from=repository", "--set", "services.file="+f, "--branch", "main", "--set", "deliver.signing.key=gcpkms://k")
 	if got["signing_key"] != "gcpkms://k" || got["signing_keyless"] != "" {
 		t.Errorf("key: %v", got)
 	}
-	got = outputs(t, "plan", "--offline", "--set", "services.file="+f, "--branch", "main", "--set", "deliver.signing.keyless.enabled=true")
+	got = outputs(t, "plan", "--offline", "--set", "services.from=repository", "--set", "services.file="+f, "--branch", "main", "--set", "deliver.signing.keyless.enabled=true")
 	if got["signing_keyless"] != "true" || got["signing_identity"] != "^https://github.com/" || got["signing_issuer"] != "https://token.actions.githubusercontent.com" {
 		t.Errorf("keyless: %v", got)
 	}
-	got = outputs(t, "plan", "--offline", "--set", "services.file="+f, "--branch", "main")
+	got = outputs(t, "plan", "--offline", "--set", "services.from=repository", "--set", "services.file="+f, "--branch", "main")
 	if got["signing_key"] != "" || got["signing_keyless"] != "" {
 		t.Errorf("unsigned: %v", got)
 	}
