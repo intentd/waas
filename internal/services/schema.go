@@ -115,6 +115,7 @@ type serviceFields struct {
 	Write        *bool              `yaml:"write"`
 	PullRequest  *pullRequestSchema `yaml:"pull_request"`
 	Promote      *promoteSchema     `yaml:"promote"`
+	Needs        *needsSchema       `yaml:"needs"`
 	Tests        []testSchema       `yaml:"tests"`
 	Values       *valuesSchema      `yaml:"values"`
 	readerFields `yaml:",inline"`
@@ -162,6 +163,22 @@ func (p *promoteSchema) UnmarshalYAML(n *yaml.Node) error {
 	}
 	type plain promoteSchema
 	return strict.Node(n, (*plain)(p))
+}
+
+type needsSchema struct {
+	Dependencies []string `yaml:"dependencies"`
+	Delay        string   `yaml:"delay,omitempty"`
+	Timeout      string   `yaml:"timeout,omitempty"`
+}
+
+// UnmarshalYAML takes a list of dependencies, or the full object.
+func (n *Needs) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind == yaml.SequenceNode {
+		return node.Decode(&n.Dependencies)
+	}
+
+	type plain Needs
+	return strict.Node(node, (*plain)(n))
 }
 
 type entrySchema struct {

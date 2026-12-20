@@ -29,6 +29,7 @@ func (e Entry) fields() object { return fields("service", e) }
 const (
 	fieldDeliveryName = "delivery_name"
 	fieldPromotion    = "promotion"
+	fieldNeeds        = "needs"
 	fieldGitOps       = "gitops"
 	fieldProposal     = "proposal"
 	fieldAction       = "action"
@@ -80,6 +81,45 @@ func (e Entry) PromotesFrom() (*PromotionSource, error) {
 
 // promotes says the plan promotes the service from somewhere.
 func (e Entry) promotes() bool { return e[fieldPromotion] != nil }
+
+// Needs describes the services that must be delivered before this
+// service can be delivered.
+type Needs struct {
+	Dependencies []string `json:"dependencies"`
+	Delay        string   `json:"delay,omitempty"`
+	Timeout      string   `json:"timeout,omitempty"`
+}
+
+// Needs is the services this entry needs delivered before its own delivery.
+func (e Entry) Needs() (*Needs, error) {
+	v, ok := e[fieldNeeds]
+	if !ok || v == nil {
+		return nil, nil
+	}
+
+	var needs Needs
+	switch v := v.(type) {
+	case []any:
+		needs.Dependencies = make([]string, len(v))
+		for i, dependency := range v {
+			name, ok := dependency.(string)
+			if !ok {
+				return nil, fmt.Errorf("needs[%d] must be a string", i)
+			}
+			needs.Dependencies[i] = name
+		}
+	default:
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return nil, fmt.Errorf("needs is not valid: %w", err)
+		}
+		if err := json.Unmarshal(raw, &needs); err != nil {
+			return nil, fmt.Errorf("needs is not valid: %w", err)
+		}
+	}
+
+	return &needs, nil
+}
 
 // Change is what an online plan found a service will do.
 type Change struct {

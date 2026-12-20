@@ -129,3 +129,46 @@ func TestPlanUnchanged(t *testing.T) {
 		t.Errorf("several: %q", got)
 	}
 }
+
+func TestEntryNeeds(t *testing.T) {
+	tests := []struct {
+		name  string
+		entry Entry
+		want  *Needs
+	}{
+		{
+			name:  "unset",
+			entry: Entry{},
+		},
+		{
+			name:  "shorthand",
+			entry: Entry{"needs": []any{"api", "worker"}},
+			want:  &Needs{Dependencies: []string{"api", "worker"}},
+		},
+		{
+			name: "full",
+			entry: Entry{"needs": map[string]any{
+				"dependencies": []any{"api", "worker"},
+				"delay":        "10s",
+				"timeout":      "5m",
+			}},
+			want: &Needs{
+				Dependencies: []string{"api", "worker"},
+				Delay:        "10s",
+				Timeout:      "5m",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := tt.entry.Needs()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Needs() = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
