@@ -107,7 +107,7 @@ func TestPlan_DirectPushDeliversNowhere(t *testing.T) {
 	if err := os.WriteFile(file, []byte(`{"services": [{"name": "a"}]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got, summary := inGitHub(t, "plan", "--offline", "--set", "services.file="+file, "--branch", "main", "--merged=false")
+	got, summary := inGitHub(t, "plan", "--offline", "--set", "services.from=repository", "--set", "services.file="+file, "--branch", "main", "--merged=false")
 	if got["deliver"] != "false" || got["matrix"] != "[]" || got["trigger"] == "" {
 		t.Errorf("outputs: %v", got)
 	}

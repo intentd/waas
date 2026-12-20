@@ -25,7 +25,7 @@ func TestLayers_Merged(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := false
-	local := &Config{Registry: "local.example/r", Services: &Services{Dir: "services"}, Deliver: &Deliver{Promote: &f}}
+	local := &Config{Registry: "local.example/r", Services: &Services{Dir: "services", From: "repository"}, Deliver: &Deliver{Promote: &f}}
 	gitops := &Config{Registry: "gitops.example/r", Services: &Services{Dir: "other", Catalog: "catalog"},
 		Deliver: &Deliver{Promote: &[]bool{true}[0], Compare: "git"},
 		GitOps:  &GitOps{Attempts: 5}}

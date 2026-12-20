@@ -61,7 +61,7 @@ and checks both take pushes before any delivery starts.`,
 			// The services file: in this repository, or in the GitOps
 			// repository, cloned once for the plan to read too.
 			src := gitopsSource(c, s, o.gitopsDir)
-			from, base, reachable := s.Services.From, ".", true
+			from, base, reachable := s.Services.EffectiveServiceFrom(), ".", true
 			switch from {
 			case services.FromRepository:
 			case services.FromGitOps:

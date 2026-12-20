@@ -4,13 +4,15 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+
+	"github.com/intentd/waas/internal/config"
 )
 
 // Where the services file is read: this repository, or the GitOps
 // repository (cloned with its token).
 const (
-	FromRepository = "repository"
-	FromGitOps     = "gitops"
+	FromRepository = config.FromRepository
+	FromGitOps     = config.FromGitOpsRepo
 )
 
 // dirOf is where the services files are: dir under base, the repository read
@@ -53,18 +55,20 @@ func (r Request) Reach(from, base, dir string, reachable bool) (Request, error) 
 	if r.File == "" {
 		r.File = r.Repository
 	}
-	under := func(p string) string {
-		if p == "" || filepath.IsAbs(p) {
-			return p
-		}
-		return filepath.Join(dir, p)
-	}
-	r.File, r.Catalog = under(r.File), under(r.Catalog)
+	r.File, r.Catalog = under(dir, r.File), under(dir, r.Catalog)
 	return r, nil
 }
 
 // inGitOps says r's files are read from the GitOps repository.
 func (r Request) inGitOps() bool { return r.Root != "" }
+
+// under resolves p relative to dir, leaving empty and absolute paths unchanged.
+func under(dir, p string) string {
+	if p == "" || filepath.IsAbs(p) {
+		return p
+	}
+	return filepath.Join(dir, p)
+}
 
 // shown is path as r names it: relative to Root, when set.
 func (r Request) shown(path string) string {

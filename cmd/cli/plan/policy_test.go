@@ -39,7 +39,7 @@ services:
 }
 
 func policyArgs(gitops string) []string {
-	return []string{"plan", "--offline", "--set", "services.from=gitops", "--gitops-dir", gitops, "--set", "services.catalog=services",
+	return []string{"plan", "--offline", "--set", "services.dir=.", "--gitops-dir", gitops,
 		"--set", "repository.name=shop", "--branch", "main", "--merged", "true"}
 }
 

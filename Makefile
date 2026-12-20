@@ -67,6 +67,8 @@ GOVULNCHECK ?= go run golang.org/x/vuln/cmd/govulncheck@v1.11.0
 vuln: fmt
 	$(GOVULNCHECK) ./cmd/waas/...
 
+check: vuln test e2e
+
 # release tags VERSION (vX.Y.Z) on a commit off main whose references to
 # waas's own workflows, actions and files pin VERSION; pushing the tag
 # releases it. See hack/release.sh.

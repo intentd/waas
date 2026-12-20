@@ -189,7 +189,8 @@ func TestResolve_DefaultRoutesAreACopy(t *testing.T) {
 	if DefaultRoutes[0].Branch != "dev" {
 		t.Fatalf("changing a matrix's routes changed DefaultRoutes: %+v", DefaultRoutes)
 	}
-	if by := byName(Request{Service: "x"}); !reflect.DeepEqual(by.Routes, resolved) {
+	req := Request{Service: "x"}
+	if by := req.byName(); !reflect.DeepEqual(by.Routes, resolved) {
 		t.Errorf("by name: routes = %+v", by.Routes)
 	}
 }

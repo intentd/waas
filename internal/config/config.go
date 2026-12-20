@@ -24,6 +24,14 @@ import (
 // Names are the names Find tries, in order.
 var Names = []string{"waas.yaml", "waas.yml", "waas.json"}
 
+var (
+	// Default service configurations
+	DefaultServiceFrom     = FromGitOpsRepo
+	DefaultServicesDir     = "services"
+	DefaultServicesCatalog = "services"
+	DefaultServiceFile     = "services.yaml"
+)
+
 // Config is a waas.yaml.
 type Config struct {
 	// Path is where the file was read from.
@@ -306,4 +314,20 @@ func (d *Dashboards) problems() []string {
 		}
 	}
 	return out
+}
+
+// Where the services file is read: this repository, or the GitOps
+// repository (cloned with its token).
+const (
+	FromRepository = "repository"
+	FromGitOpsRepo = "gitops"
+)
+
+// EffectiveServiceFrom returns the configured source for the services file,
+// defaulting to FromGitOps when unset.
+func (s *Services) EffectiveServiceFrom() string {
+	if s.From == "" {
+		return FromGitOpsRepo
+	}
+	return s.From
 }
