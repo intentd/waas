@@ -148,3 +148,70 @@ services:
 		t.Errorf("non-overlapping environments: %v", err)
 	}
 }
+
+func TestParse_NeedsWrites(t *testing.T) {
+	tests := []struct {
+		name string
+		yaml string
+		want string
+	}{
+		{
+			name: "declaring service does not write",
+			yaml: `
+repositories:
+  payments: {}
+services:
+  - name: api
+    repository: payments
+  - name: web
+    repository: payments
+    write: false
+    needs: [api]
+`,
+			want: `service "web" does not write to GitOps and cannot declare needs`,
+		},
+		{
+			name: "dependency does not write",
+			yaml: `
+repositories:
+  payments: {}
+services:
+  - name: api
+    repository: payments
+    write: false
+  - name: web
+    repository: payments
+    needs: [api]
+`,
+			want: `dependency "api" does not write to GitOps`,
+		},
+		{
+			name: "dependency uses pull request",
+			yaml: `
+metadata:
+  environments:
+    - name: production
+      branch: main
+repositories:
+  payments: {}
+services:
+  - name: api
+    repository: payments
+    pull_request: {}
+  - name: web
+    repository: payments
+    needs: [api]
+`,
+			want: `dependency "api" uses pull request delivery in environment "production"; needs requires direct GitOps writes by "api"`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Parse("s.yaml", []byte(tt.yaml))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("want %q in:\n%v", tt.want, err)
+			}
+		})
+	}
+}

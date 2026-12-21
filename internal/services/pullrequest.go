@@ -101,6 +101,13 @@ func PullRequestFor(env Environment, e Entry) *PullRequest {
 	if !e.Writes() {
 		return nil
 	}
+	return e.EffectivePullRequestFor(env)
+}
+
+// EffectivePullRequestFor returns the effective pull request configuration for
+// e in env, applying service, repository and environment precedence.
+// A nil result means the service writes directly.
+func (e Entry) EffectivePullRequestFor(env Environment) *PullRequest {
 	layer, off := parsePullRequest(e.fields(), "pull_request")
 	return env.PullRequest.over(layer, off)
 }

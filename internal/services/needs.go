@@ -6,7 +6,19 @@ import (
 	"time"
 )
 
-// checkNeeds validates service delivery dependencies.
+// checkNeeds validates service delivery dependencies. For each service that
+// declares needs, it checks that:
+//
+//   - The service's repository is a monorepo.
+//   - The declaring service writes to GitOps.
+//   - Each dependency belongs to the same repository.
+//   - Each dependency exists and is not the declaring service itself.
+//   - Each dependency writes to GitOps.
+//   - The services share at least one delivery environment.
+//   - Each dependency uses direct GitOps writes, without pull requests, in
+//     every shared environment.
+//
+// It also validates the optional dependency delay and timeout durations.
 func checkNeeds(f *File, root object) {
 	// Index services by repository and name. Service names are not
 	// necessarily unique across repositories.
@@ -55,6 +67,10 @@ func checkNeedsRepo(
 	repository string,
 	at string,
 ) {
+	if !service.Writes() {
+		root.add("%s: service %q does not write to GitOps and cannot declare needs", at, service.Name())
+	}
+
 	// Sort names so validation errors are reported deterministically.
 	names := make([]string, 0, len(needs.Dependencies))
 	for name := range needs.Dependencies {
@@ -92,17 +108,31 @@ func checkNeedsRepo(
 			)
 			continue
 		}
+		if !dependency.Writes() {
+			root.add("%s: dependency %q does not write to GitOps", at, name)
+			continue
+		}
+		environments := f.EnvironmentsOf(service)
+		dependencyEnvironments := f.EnvironmentsOf(dependency)
 
 		// Both services must have at least one delivery environment in
 		// common for the dependency to be meaningful.
-		if !sharesEnvironment(
-			f.EnvironmentsOf(service),
-			f.EnvironmentsOf(dependency),
-		) {
-			root.add(
-				"%s: dependency %q has no delivery environment in common",
-				at, name,
-			)
+		if !sharesEnvironment(environments, dependencyEnvironments) {
+			root.add("%s: dependency %q has no delivery environment in common", at, name)
+		}
+		for _, envName := range environments {
+			if !slices.Contains(dependencyEnvironments, envName) {
+				continue
+			}
+
+			env := f.environment(envName)
+			if env == nil {
+				continue
+			}
+
+			if dependency.EffectivePullRequestFor(*env) != nil {
+				root.add("%s: dependency %q uses pull request delivery in environment %q; needs requires direct GitOps writes by %q", at, name, envName, name)
+			}
 		}
 	}
 }
