@@ -3,6 +3,8 @@ package policy
 import (
 	"fmt"
 	"strings"
+
+	"github.com/intentd/waas/internal/ci"
 )
 
 // listed are the vulnerabilities a summary's table lists; the rest are
@@ -12,7 +14,7 @@ const listed = 50
 // Summary is fs as a "Policy" section of a run's summary, in Markdown: a
 // line each, a warning ⚠️ and a denial ❌, and an image scan's
 // vulnerabilities in a table under it. None, "".
-func Summary(fs []Finding) string {
+func Summary(fs Findings) string {
 	if len(fs) == 0 {
 		return ""
 	}
@@ -45,6 +47,26 @@ func Summary(fs []Finding) string {
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+// Report reports the policy's findings from c's run: each finding is
+// emitted as an annotation (warnings as warnings, denials as errors), and all
+// findings are included in a "Policy" section of the summary. If there are no
+// findings, it does nothing.
+func (fs Findings) Report(c ci.Context) error {
+	if len(fs) == 0 {
+		return nil
+	}
+	for _, f := range fs {
+		level := ci.Warning
+		if f.OnViolation == Deny {
+			level = ci.Error
+		}
+		if err := c.Annotate(level, "Policy: "+f.Rule, f.Message); err != nil {
+			return err
+		}
+	}
+	return c.Summary(Summary(fs))
 }
 
 // cell is s for a table's cell: its pipes escaped, on one line.

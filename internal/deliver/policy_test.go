@@ -129,7 +129,7 @@ func TestCheckPolicy_Signing(t *testing.T) {
 	p := &services.Plan{Policy: &policy.Policy{Signing: &policy.SigningRule{Rule: policy.Rule{OnViolation: policy.Deny}}},
 		Services: services.Entries{{"name": "api", "action": services.Build}}}
 	p.Deliver, p.Name = true, "production"
-	if fs := CheckPolicy(p, t.TempDir(), time.Now()); !policy.Denied(fs) || !strings.Contains(fs[0].Message, "isn't signed") {
+	if fs := CheckPolicy(p, t.TempDir(), time.Now()); !fs.Denied() || !strings.Contains(fs[0].Message, "isn't signed") {
 		t.Errorf("unsigned: %+v", fs)
 	}
 	p.Signing = &services.Signing{Key: "k"}

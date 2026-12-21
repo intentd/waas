@@ -117,7 +117,7 @@ and checks both take pushes before any delivery starts.`,
 			if err := findings.Report(c); err != nil {
 				return err
 			}
-			if policy.Denied(findings) {
+			if findings.Denied() {
 				return fmt.Errorf("plan: the policy denies this run (%d denied, see the Policy section); nothing delivers", policy.Count(findings, policy.Deny))
 			}
 			work := p.Work()

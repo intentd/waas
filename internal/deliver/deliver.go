@@ -235,7 +235,7 @@ type Result struct {
 	Reason   string
 	Duration time.Duration
 	// Findings are the policy's, of the delivery: its image scan's.
-	Findings Findings
+	Findings policy.Findings
 	// PullRequest is the page of the pull request the write was proposed
 	// in; "" when it was pushed, or nothing was written.
 	PullRequest string
@@ -647,11 +647,10 @@ func land(ctx context.Context,
 		return nil
 	}
 	if plan != nil {
-		if findings := CheckPolicy(plan, root, time.Now()); findings != nil {
-			return fmt.Errorf("pre-write policy check: %w", findings.Report(ci))
+		if err := RecheckTime(plan, e, time.Now()); err != nil {
+			return err
 		}
 	}
-
 	if r.PullRequest != nil {
 		return propose(ctx, r, d, file, img, res)
 	}

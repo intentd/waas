@@ -37,7 +37,7 @@ type flags struct {
 	// r is the delivery, from the plan.
 	r dl.Request
 	// findings are the plan's policy findings of the service.
-	findings []policy.Finding
+	findings policy.Findings
 }
 
 // Command is waas deliver. getCI is the CI it reports to.

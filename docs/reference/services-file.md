@@ -103,7 +103,7 @@ One entry per service:
 | `image` | `false` | `true`: deliver the image its Dockerfile names, instead of building ([Importing an image](#importing-an-image)) |
 | `verify` | none | with `image`: how the image's own signature is checked before it's imported |
 | `write` | `true` | `false`: push and sign the image only, and write it nowhere ([Writing nothing](#writing-nothing)) |
-| `needs` | none | services whose delivery must complete before this one proceeds ([Delivery dependencies](#delivery-dependencies)) |
+| `needs` | none | services that must be delivered before this one is written ([Delivery dependencies](#delivery-dependencies)) |
 | `pull_request` | the environment's | write the image through a pull request, not a push ([Writing through a pull request](#writing-through-a-pull-request)); `false` pushes |
 | `promote` | the environment before, the same service | where its image is promoted from, or `false` to always build ([Promotion](#promotion)) |
 | `tests` | none | the service's tests ([Tests](#tests)) |
@@ -272,43 +272,39 @@ When something else writes the tag, such as a Terraform stack that pins the vers
 
 ## Delivery dependencies
 
-A service can depend on other services in the same monorepo. `needs` makes its delivery wait until each dependency has been delivered to GitOps for the same build tag. It coordinates delivery, not building: services are still built independently, as usual.
+In a monorepo, a service can wait for others to be delivered before it is. `needs` lists them:
 
 ```yaml
 services:
-  - name: api
-    repository: shop
-  - name: storefront
-    repository: shop
-    needs: [api]
+  - { repository: shop, name: api }
+  - { repository: shop, name: storefront, needs: [api] }
 ```
 
-The short form lists service names. Dependencies belong to the declaring service's repository.
+`storefront` is written to GitOps only once GitOps holds `api`'s image tag for this run. Services are still built independently: `needs` orders delivery, not building. It orders writes to GitOps, not rollouts: the GitOps controller may reconcile both together, and nothing waits for `api` to be healthy.
 
-The full form lets you configure how long to wait after a dependency has been written, and how long to wait for all dependencies:
+To wait longer than the default 5 minutes, use the full form:
 
 ```yaml
-services:
-  - name: storefront
-    repository: shop
-    needs:
-      dependencies: [api, worker]
-      timeout: 5m
+needs: { dependencies: [api, worker], timeout: 15m }
 ```
 
 | Field | Default | What it is |
 |---|---|---|
-| `dependencies` | none | A list of services whose delivery must complete first |
-| `timeout` | 5 minutes | Maximum time to wait for all dependencies |
+| `dependencies` | none | the services, by name, in the same repository |
+| `timeout` | `5m` | a positive Go duration: the longest to wait for all of them |
 
-- **Same build:** A dependency must have a delivery record for the same build tag. A delivery from another build does not satisfy it.
-- **Only changed services:** Dependencies that are unchanged, or absent from the current environment's plan, are not waited for.
-- **Environment-specific:** Only dependencies delivered to the same environment participate. Services must share at least one delivery environment.
-- **Direct GitOps writes:** The declaring service and each dependency must write to GitOps. Dependencies must use direct writes, not pull requests, in every shared environment. A pull request does not satisfy a dependency because it has not yet updated the GitOps branch.
-- **Timeout:** The timeout covers the entire wait. If it expires, the dependent service's delivery fails. Independent services continue.
-- **Retry:** Deliveries are independently retryable. If a dependent delivery fails while waiting, rerunning it checks the dependency records again; dependencies do not need to be rebuilt or delivered again.
+- **When the wait starts:** after the service's own image is built and published, so the timeout doesn't count its build. It does count whatever its dependencies still have to do.
+- **Only changed services:** a dependency that is unchanged, or not in this environment's plan, isn't waited for.
+- **This run's tag:** if a newer run writes over a dependency's tag before it is seen, the wait times out.
+- **Failure:** when the timeout expires, this service's delivery fails, including when a dependency failed early. Other services carry on. Rerunning it checks again.
 
-`needs` is supported only for monorepositories. It does not change build ordering or make one service's build depend on another's.
+A services file is refused when a service with `needs`:
+
+- is not in a monorepo, or has `write: false`;
+- names itself, a service its repository doesn't have, or one with `write: false`;
+- names a service that shares no environment with it, or one delivered by pull request in a shared environment.
+
+Don't make services depend on each other in a cycle: each would wait until its timeout.
 
 ## Importing an image
 
@@ -507,6 +503,13 @@ This allows deliveries from 17:00 to 19:00, Monday to Friday, in London time. Th
 | `timezone` | IANA timezone for the schedule; defaults to `UTC` |
 | `message` | Optional explanation reported when delivery is outside the allowed window. Shown in step summary in GitHub and logs elsewhere |
 
-The window is checked by `plan` and checked again by `deliver --plan`. The second check uses the current time, so a delivery cannot proceed using a plan made while the window was open if it has since closed.
+The window is checked against the current time by `plan`, and again by `deliver` ([When it's checked](#policy)), so a plan made while it was open doesn't deliver after it closed.
 
-**When it's checked:** `base_images`, `signing`, `blackout` and `delivery_window` are checked by `plan`, for every service that changes, before anything is built. Each finding is reported where the CI shows it (GitHub: the summary's Policy section and annotations on the run; elsewhere, the log) and carried on its service in the plan; `policy_warnings` counts the warnings. One denial stops the whole run: nothing delivers, so a monorepo commit never delivers in part. `deliver --plan` checks its service again before it builds, including the blackout and delivery window, either of which may have changed since the plan. A `deliver` without a plan reads no services file, and no policy applies to it. `image_scan` runs in each delivery instead, since only the delivery has the image: its denial fails that service's delivery, and the others go on.
+**When it's checked:**
+
+- **By `plan`:** `base_images`, `signing`, `blackout` and `delivery_window`, for every service that changes, before anything is built. Findings are reported where the CI shows them (GitHub: the summary's Policy section and annotations; elsewhere, the log) and carried on each service in the plan; `policy_warnings` counts the warnings. One denial stops the whole run, so a monorepo commit never delivers in part.
+- **By `deliver`:** every delivery is made from a plan, and checks its service against the plan's policy again before it builds.
+- **Before the write:** `blackout` and `delivery_window` are checked once more, after any wait for `needs` and before GitOps is written or a pull request opened. A window that closed, or a blackout that began, during the build or the wait stops the write. The image may already be in the registry.
+- **`image_scan`** runs only in `deliver`, which has the image. Its denial fails that service's delivery, and the others carry on.
+
+Time rules (`blackout` and `delivery_window`) are checked when waas writes. A pull request opened inside a window can still be merged outside it.

@@ -169,8 +169,10 @@ type Finding struct {
 	Vulnerabilities []Vulnerability `json:"vulnerabilities,omitempty"`
 }
 
-// Denied says a finding denies the run.
-func Denied(fs []Finding) bool {
+type Findings []Finding
+
+// Denied reports whether any finding denies the run.
+func (fs Findings) Denied() bool {
 	for _, f := range fs {
 		if f.OnViolation == Deny {
 			return true
@@ -180,7 +182,7 @@ func Denied(fs []Finding) bool {
 }
 
 // Count is how many findings have on.
-func Count(fs []Finding, on OnViolation) int {
+func Count(fs Findings, on OnViolation) int {
 	n := 0
 	for _, f := range fs {
 		if f.OnViolation == on {
