@@ -142,12 +142,25 @@ type Service struct {
 type BaseImageRule struct {
 	Rule
 	Allow []Allowed `json:"allow"`
+	// Block is the images a Dockerfile may not build from; not with Allow.
+	Block []Blocked `json:"block,omitempty"`
+	// ByDigest requires every base image to be pinned by digest.
+	ByDigest bool `json:"by_digest,omitempty"`
 }
 
 // Allowed is an image a Dockerfile may build from: Image, a reference
 // without a tag, or a prefix ending in "/*"; Version, a constraint on the
 // tag's version ("" any tag).
 type Allowed struct {
+	Image   string `json:"image"`
+	Version string `json:"version,omitempty"`
+	// ByDigest, set, wins over the rule's for this image.
+	ByDigest *bool `json:"by_digest,omitempty"`
+}
+
+// Blocked is an image a Dockerfile may not build from: Image as in Allowed;
+// Version, the versions blocked ("" every one).
+type Blocked struct {
 	Image   string `json:"image"`
 	Version string `json:"version,omitempty"`
 }

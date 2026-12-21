@@ -35,7 +35,7 @@ type onlineFlags struct {
 
 // Command is waas plan. getCI is the CI the run is in.
 func Command(getCI func() ci.Context) *cobra.Command {
-	var byName bool
+	var byName, forBuild bool
 	var branch, merged, output string
 	var o onlineFlags
 	cmd := &cobra.Command{
@@ -60,7 +60,7 @@ and checks both take pushes before any delivery starts.`,
 			}
 			// The services file: in this repository, or in the GitOps
 			// repository, cloned once for the plan to read too.
-			src := gitopsSource(c, s, o.gitopsDir)
+			src := gitopsSource(c, s, o.gitopsDir, forBuild)
 			from, base, reachable := s.Services.EffectiveServiceFrom(), ".", true
 			switch from {
 			case services.FromRepository:
@@ -86,6 +86,9 @@ and checks both take pushes before any delivery starts.`,
 				return errors.New("plan: a polyrepo (repository.monorepo: false) needs repository.service")
 			}
 			cmdutil.Fill(&r, c)
+			if forBuild {
+				reachable = true
+			}
 			r, err = r.Reach(from, base, s.Services.Dir, reachable)
 			if err != nil {
 				return err
@@ -102,7 +105,16 @@ and checks both take pushes before any delivery starts.`,
 				return err
 			}
 			p.Config = l.GitOps
-			if err := p.Admit(commitOf(cmd, c, merged)); err != nil {
+			if forBuild {
+				// A pull request: nothing is pushed yet for deliver_on to
+				// match, and nothing delivers, so the clock doesn't apply.
+				o.offline, p.BuildOnly = true, true
+				if p.Policy != nil {
+					pol := *p.Policy
+					pol.Blackout, pol.DeliveryWindow = nil, nil
+					p.Policy = &pol
+				}
+			} else if err := p.Admit(commitOf(cmd, c, merged)); err != nil {
 				return err
 			}
 			if !o.offline && p.Deliver {
@@ -147,7 +159,7 @@ and checks both take pushes before any delivery starts.`,
 			if p.Online {
 				fmt.Fprint(cmd.ErrOrStderr(), planChanges(p))
 			}
-			if g := s.GitLab; g != nil && g.Pipeline != "" {
+			if g := s.GitLab; g != nil && g.Pipeline != "" && !forBuild {
 				out, err := pl.GitLab(*p, g.Include)
 				if err != nil {
 					return err
@@ -169,6 +181,7 @@ and checks both take pushes before any delivery starts.`,
 	fs.BoolVar(&byName, "by-name", false, "skip the files: deliver repository.service by its name alone")
 	fs.StringVar(&branch, "branch", "", "the branch pushed to (default: the CI's, else git's current branch)")
 	mergedFlag(fs, &merged)
+	fs.BoolVar(&forBuild, "build", false, "plan for waas build, as on a pull request: --branch is its target; every service there, offline, no time rules")
 	fs.BoolVar(&o.offline, "offline", false, "plan from the services file alone: no GitOps repository, registry or credentials; every service delivers")
 	fs.StringVar(&o.gitopsDir, "gitops-dir", "", "a checkout of the GitOps repository, instead of cloning gitops.repo")
 	fs.StringVar(&o.tag, "tag", "", "this run's image tag (default: build-<run>-sha-<commit>, as waas deliver makes it)")
@@ -184,8 +197,12 @@ func request(s *config.Config, byName bool) services.Request {
 		Service: s.Repository.Service, Monorepo: *s.Repository.Monorepo, ByName: byName}
 }
 
-// gitopsSource is the GitOps repository s names, or the checkout dir.
-func gitopsSource(c ci.Context, s *config.Config, dir string) gitops.Source {
+// gitopsSource returns the GitOps repository source or checkout directory.
+func gitopsSource(c ci.Context, s *config.Config, dir string, forBuild bool) gitops.Source {
+	if forBuild && dir == "" {
+		dir = "."
+	}
+
 	g := s.GitOps
 	host, user := ci.GitDefaults(c, g.Host, g.User)
 	return gitops.Source{Dir: dir, Repo: g.Repo, Host: host, Ref: g.Ref, User: user}

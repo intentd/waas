@@ -163,6 +163,9 @@ func run(cmd *cobra.Command, c ci.Context, f *flags, l config.Layers) (dl.Result
 	if err != nil {
 		return dl.Result{}, s, err
 	}
+	if p.BuildOnly {
+		return dl.Result{}, s, errors.New("deliver: the plan is from waas plan --build: plan the push to deliver it")
+	}
 	// The GitOps repository's waas.yaml, as the plan read it.
 	l.GitOps = p.Config
 	s = l.Merged()

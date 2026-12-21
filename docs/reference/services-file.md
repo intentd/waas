@@ -420,12 +420,35 @@ policy:
 | `<rule>.services.<name>.on_violation` | The rule's for one service (its name in the file) in every environment, over its environment's: hold the services that must be clean to it while the others only warn |
 | `exceptions` | Services excused from a rule: `service` (its name in the file), `rule`, `reason` and `until` (YYYY-MM-DD; excused through that day), all required |
 
-**`base_images`** is the images a service's Dockerfile may build from. `allow` lists them:
+**`base_images`** is the images a service's Dockerfile may build from. `allow` lists the only ones it may, or `block` the ones it may not; set one, not both. Both name images the same way:
 
 - **`image`:** a reference without a tag (`nginx` is `docker.io/library/nginx`), or a prefix ending in `/*`.
 - **`version`:** a constraint on the tag's version, in [Masterminds semver](https://github.com/Masterminds/semver) syntax: `^1.27` (1.27 or later, under 2), `~1.27` (patches of 1.27), `>= 8.0, < 11`, `= 1.27.3`. Terraform's `~>` is refused, since Masterminds would read it differently. Without a version, any tag.
 
 An imported service's `FROM` is checked the same way: the image it imports must be allowed. The tag's version is its leading digits: `8.0-alpine` is 8.0, `v1.27.3-bookworm` is 1.27.3. Every `FROM` of the stage built (`build.target`, else the last) and of the stages it reads (`FROM <stage>`, `COPY --from`, `RUN --mount=from=`) is checked, with the build arguments the delivery passes filled in over the `ARG` defaults. An earlier stage and `scratch` aren't images. A tag without a version, or a digest alone, can't meet a `version`.
+
+**`block`** refuses the images it names, and permits the rest. Without a `version`, every tag is blocked. With one, the versions it matches are, and so is an image whose version can't be told (`latest`, or a digest alone), since it could be one of them. It names what it blocks and nothing else: the same image from a mirror needs its own entry.
+
+```yaml
+policy:
+  base_images:
+    on_violation: deny
+    block:
+      - { image: node, version: "< 22" }
+      - { image: docker.io/untrusted/* }
+```
+
+**`by_digest: true`** requires every base image to be pinned by digest (`nginx:1.27@sha256:…`); the default is `false`. An `allow` entry's own `by_digest` wins for the images it names, the first that sets it. It goes with `allow`, with `block` or alone; alone, any image, pinned. A finding says what to write, looked up from the tag; if the lookup fails, it is still a violation. Once an image is pinned, Docker ignores its tag, so a `version` constraint checks only what the tag says.
+
+```yaml
+policy:
+  base_images:
+    on_violation: deny
+    by_digest: true
+    allow:
+      - { image: mcr.microsoft.com/dotnet/aspnet, version: ">= 8.0, < 11" }
+      - { image: gcr.io/distroless/*, by_digest: false }
+```
 
 **`image_scan`** scans the image a delivery builds for known vulnerabilities, with [Trivy](https://trivy.dev), after it's built and before it's pushed: a denial pushes nothing. An imported image is scanned before it's copied. The CI installs Trivy only when the policy has `image_scan` (the GitHub action and the GitLab template do); elsewhere `trivy` must be on `PATH`.
 

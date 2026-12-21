@@ -55,9 +55,15 @@ type imageScanSchema struct {
 
 type baseImagesSchema struct {
 	ruleSchema `yaml:",inline"`
-	Allow      []struct {
+	ByDigest   bool `yaml:"by_digest"`
+	Block      []struct {
 		Image   string `yaml:"image"`
 		Version string `yaml:"version"`
+	} `yaml:"block"`
+	Allow []struct {
+		Image    string `yaml:"image"`
+		Version  string `yaml:"version"`
+		ByDigest bool   `yaml:"by_digest"`
 	} `yaml:"allow"`
 }
 

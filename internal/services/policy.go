@@ -19,8 +19,8 @@ func parsePolicy(root object, environments, services []string) *policy.Policy {
 		return nil
 	}
 	p := &policy.Policy{OnViolation: onViolation(po, "on_violation")}
-	if bo, ok := po.Object(policy.BaseImages, "an object: {allow: [...]}"); ok {
-		r := &policy.BaseImageRule{Rule: parseRule(bo, environments, services)}
+	if bo, ok := po.Object(policy.BaseImages, "an object: {allow: [...]} or {block: [...]}"); ok {
+		r := &policy.BaseImageRule{Rule: parseRule(bo, environments, services), ByDigest: bo.Bool("by_digest")}
 		for _, a := range bo.Objects("allow", "a list of images", "an object: {image: ..., version: ...}") {
 			allowed := policy.Allowed{Image: a.Text("image"), Version: a.Text("version")}
 			checkAllowedImage(a, allowed.Image)
@@ -29,10 +29,27 @@ func parsePolicy(root object, environments, services []string) *policy.Policy {
 					a.add("%s: %v", a.path("version"), err)
 				}
 			}
+			if a.Has("by_digest") {
+				v := a.Bool("by_digest")
+				allowed.ByDigest = &v
+			}
 			r.Allow = append(r.Allow, allowed)
 		}
-		if len(r.Allow) == 0 {
-			bo.add("%s must list at least one image", bo.path("allow"))
+		for _, b := range bo.Objects("block", "a list of images", "an object: {image: ..., version: ...}") {
+			blocked := policy.Blocked{Image: b.Text("image"), Version: b.Text("version")}
+			checkAllowedImage(b, blocked.Image)
+			if b.Has("version") {
+				if _, err := policy.ParseConstraint(blocked.Version); err != nil {
+					b.add("%s: %v", b.path("version"), err)
+				}
+			}
+			r.Block = append(r.Block, blocked)
+		}
+		if bo.Has("allow") && bo.Has("block") {
+			bo.add("%s: set allow or block, not both", bo.path("allow"))
+		}
+		if len(r.Allow) == 0 && len(r.Block) == 0 && !r.ByDigest {
+			bo.add("%s or block must list at least one image, unless by_digest is true", bo.path("allow"))
 		}
 		p.BaseImages = r
 	}

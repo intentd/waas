@@ -82,6 +82,10 @@ func request(c ci.Context, p *services.Plan, e services.Entry, name string, s *c
 		}
 		r.Tag = r.Import.Given.Tag
 	}
+	// A build's tag only names a local image: it needs no run or commit.
+	if p.BuildOnly && r.Tag == "" {
+		r.Tag = "check"
+	}
 	if r.Tag, err = r.TagFor(c.Run()); err != nil {
 		return r, fmt.Errorf("deliver: %w", err)
 	}

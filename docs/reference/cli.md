@@ -1,6 +1,6 @@
 # The CLI
 
-`waas` is one program: `validate` checks the files, `plan` decides, `deliver` carries out one service's decision, and `notify` reports the run.
+`waas` is one program: `validate` checks the files, `plan` decides, `deliver` carries out one service's decision, `build` checks it without publishing, and `notify` reports the run.
 
 Flags are for the run: which branch, which plan, where results go. Settings, such as where the GitOps repository is, the registry and signing, are fields of [`waas.yaml`](waas-file.md). Any of them can be given on the command line too, with `--set`.
 
@@ -47,6 +47,7 @@ waas plan [-o plan.json]
 | `--tag`, `--commit` | the CI's | the run's image tag and commit |
 | `--by-name` | | skip the files: deliver `repository.service` by its name alone |
 | `--insecure` | | allow plain HTTP, for a local registry |
+| `--build` | | plan for [`waas build`](#waas-build), as on a pull request: `--branch` is its target. Implies `--offline`, so every service of the environment is listed; `deliver_on`, `blackout` and `delivery_window` don't apply, and `deliver` refuses the plan |
 
 It prints the plan as JSON, or writes it to `--output`, and, in a CI, sets outputs such as `deliver`, `environment` and `matrix` (the services that change) and writes the summary. With `gitlab.pipeline` set in `waas.yaml`, it also writes a GitLab child pipeline for the plan. [Outputs](outputs.md) lists every output.
 
@@ -67,6 +68,28 @@ waas deliver --plan plan.json --service NAME [--result FILE]
 `deliver` always runs from a plan. To deliver one service by hand, plan first: `waas plan --offline -o plan.json && waas deliver --plan plan.json --service api`.
 
 It outputs `outcome` (`unchanged`, `promoted`, `built` or `imported`) and `status`, among [others](outputs.md#waas-deliver). `waas.yaml`'s `dashboards` say where a delivery can be seen, and its summary links them: the GitOps controller's view of the app, and where deliveries are recorded ([Dashboards](waas-file.md#dashboards)). A record that fails never fails the delivery.
+
+## `waas build`
+
+```console
+waas build --plan plan.json --service NAME
+```
+
+| Flag | Default | What it is |
+|---|---|---|
+| `--plan` | `waas.yaml`'s `plan` | the plan file: everything about the service comes from there |
+| `--service` | | the service's name in the plan |
+
+`build` runs one service's `pre_build` tests, build, `post_build` tests and image scan, as `deliver` would, and publishes nothing: no push, signature or GitOps write. An imported image is verified, tested and scanned where it is. No registry setting is needed to name the image.
+
+On a pull request, plan against its target branch:
+
+```console
+waas plan --build --branch main -o plan.json
+waas build --plan plan.json --service api
+```
+
+A pull request's build runs its code, so give that job no registry write, signing or GitOps write credentials.
 
 ## `waas notify`
 

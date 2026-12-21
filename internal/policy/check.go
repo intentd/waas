@@ -16,6 +16,9 @@ type Subject struct {
 	Dockerfile Dockerfile
 	// Signed says its image is signed; SBOM that its SBOM is attested.
 	Signed, SBOM bool
+	// Digest looks a reference's digest up, for a finding to suggest; nil,
+	// none is suggested.
+	Digest func(ref string) (string, error)
 }
 
 // Dockerfile is a service's Dockerfile and how it is built.
@@ -40,7 +43,7 @@ func (p *Policy) Check(s Subject, now time.Time) Findings {
 	var out Findings
 	if r := p.BaseImages; r != nil {
 		out = append(out, p.rule(BaseImages, r.Rule, s, now, func() []string {
-			return r.check(s.Dockerfile)
+			return r.check(s.Dockerfile, s.Digest)
 		})...)
 	}
 	if r := p.Signing; r != nil {
@@ -84,7 +87,7 @@ func (p *Policy) rule(name string, r Rule, s Subject, now time.Time, violations 
 }
 
 // check is every base image of d that r doesn't allow.
-func (r *BaseImageRule) check(d Dockerfile) []string {
+func (r *BaseImageRule) check(d Dockerfile, digest func(string) (string, error)) []string {
 	if d.Err != nil {
 		return []string{fmt.Sprintf("%s can't be read: %v", d.Path, d.Err)}
 	}
@@ -94,7 +97,11 @@ func (r *BaseImageRule) check(d Dockerfile) []string {
 	}
 	var out []string
 	for _, b := range bases {
-		if why := r.refuses(b.Image); why != "" {
+		why := r.refuses(b.Image)
+		if why == "" && r.wantsDigest(b.Image) && parseRef(b.Image).digest == "" {
+			why = unpinned(b.Image, digest)
+		}
+		if why != "" {
 			out = append(out, fmt.Sprintf("%s:%d FROM %s: %s", d.Path, b.Line, b.Image, why))
 		}
 	}
@@ -107,6 +114,9 @@ func (r *BaseImageRule) refuses(image string) string {
 		return "its image is empty once the build arguments are filled in"
 	}
 	ref := parseRef(image)
+	if len(r.Allow) == 0 {
+		return r.blocks(ref) // neither list: any image
+	}
 	var versionsWanted []string
 	for _, a := range r.Allow {
 		if !a.matches(ref.name) {
@@ -140,4 +150,54 @@ func (r *BaseImageRule) refuses(image string) string {
 	default:
 		return fmt.Sprintf("version %s is outside %s", v.Original(), wanted)
 	}
+}
+
+// wantsDigest says image must be pinned: what the first entry naming it with
+// its own by_digest says, else the rule.
+func (r *BaseImageRule) wantsDigest(image string) bool {
+	name := parseRef(image).name
+	for _, a := range r.Allow {
+		if a.ByDigest != nil && a.matches(name) {
+			return *a.ByDigest
+		}
+	}
+	return r.ByDigest
+}
+
+// unpinned says image has no digest, and what to write when it can be told.
+// A lookup that fails still leaves the violation.
+func unpinned(image string, digest func(string) (string, error)) string {
+	const why = "not pinned by digest"
+	if digest == nil {
+		return why
+	}
+	d, err := digest(image)
+	if err != nil {
+		return fmt.Sprintf("%s, and its digest couldn't be read: %v", why, err)
+	}
+	return why + ": write " + image + "@" + d
+}
+
+// blocks says why ref is blocked; "" when it isn't. A version that can't be
+// told is blocked: it could be one of those the entry names.
+func (r *BaseImageRule) blocks(ref ref) string {
+	for _, b := range r.Block {
+		if !(Allowed{Image: b.Image}).matches(ref.name) {
+			continue
+		}
+		if b.Version == "" {
+			return ref.name + " is a blocked base image"
+		}
+		c, err := ParseConstraint(b.Version)
+		if err != nil {
+			continue // refused when the file was read
+		}
+		switch v := versionOf(ref.tag); {
+		case v == nil:
+			return fmt.Sprintf("its version can't be told, and %s is blocked at %s", ref.name, b.Version)
+		case c.Check(v):
+			return fmt.Sprintf("version %s is blocked: %s at %s", v.Original(), ref.name, b.Version)
+		}
+	}
+	return ""
 }

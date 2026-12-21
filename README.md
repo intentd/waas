@@ -83,6 +83,7 @@ waas notify --results results                                           # option
 
 - **[Plan](docs/reference/cli.md#waas-plan)** decides what each service should do: nothing, promote, build or import. It checks configuration, policy and permissions first.
 - **[Deliver](docs/reference/cli.md#waas-deliver)** does it, one service at a time: build or copy the image, test, push, sign, attest its SBOM, then write its tag.
+- **[Build](docs/reference/cli.md#waas-build)** runs a delivery's tests, build and scan, publishing nothing, such as on a pull request.
 - **[Notify](docs/reference/cli.md#waas-notify)** sends one Slack summary of the run.
 
 Each command hands the next a file, so each can run in its own job. Your CI only decides when.
@@ -114,7 +115,18 @@ Both build in parallel. `storefront`'s tag is written only after `api`'s. This o
 
 ### Policy
 
-The platform can set rules that a service can't override: allowed base images, image scanning, signing, blackout dates and delivery windows. Each rule warns or denies. Exceptions are the platform's to give, and they expire. See [policy](docs/reference/services-file.md#policy).
+The platform can set rules that a service can't override: allowed or blocked base images, digest pinning, image scanning, signing, blackout dates and delivery windows. Each rule warns or denies. Exceptions are the platform's to give, and they expire. See [policy](docs/reference/services-file.md#policy).
+
+## Check a pull request
+
+`waas build` runs the same tests, build and image scan as a delivery, and publishes nothing:
+
+```console
+waas plan --build --branch main -o plan.json   # main: the pull request's target
+waas build --plan plan.json --service api
+```
+
+It needs Docker, Trivy if the policy scans images, and read access to the GitOps repository. A pull request's build runs its code, so give that job no credentials that can publish. See [`waas build`](docs/reference/cli.md#waas-build).
 
 ## Other CIs
 

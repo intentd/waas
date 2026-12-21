@@ -12,6 +12,8 @@ import (
 // repository's services there.
 type Plan struct {
 	Route
+	// BuildOnly says waas plan --build made it: nothing delivers from it.
+	BuildOnly bool `json:"build_only,omitempty"`
 	// Monorepo says the repository delivers as a monorepo.
 	Monorepo bool `json:"monorepo"`
 	// Service is the polyrepo's service name, "" for a monorepo.
@@ -142,8 +144,12 @@ func (entries Entries) Find(repository, name string) (Entry, bool) {
 // GitOpsTarget returns the service's GitOps target from the plan.
 // The second result is false when the service writes nowhere.
 func (e Entry) GitOpsTarget() (Target, bool) {
-	target, ok := e[fieldGitOps].(Target)
-	return target, ok
+	// A plan read from its file holds the target as a map, not a Target.
+	if e[fieldGitOps] == nil {
+		return Target{}, false
+	}
+	target, err := e.GitOps()
+	return target, err == nil
 }
 
 // PlanPush resolves what r's repository delivers and routes branch through
