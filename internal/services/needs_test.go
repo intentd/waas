@@ -184,3 +184,17 @@ services:
 		})
 	}
 }
+
+func TestNeedsCycles(t *testing.T) {
+	_, err := Parse("services.yaml", []byte(`
+repositories:
+  shop: { monorepo: true }
+services:
+  - { repository: shop, name: api, needs: [web] }
+  - { repository: shop, name: web, needs: [worker] }
+  - { repository: shop, name: worker, needs: [api] }
+`))
+	if err == nil || !strings.Contains(err.Error(), "api → web → worker → api") {
+		t.Fatalf("error = %v", err)
+	}
+}

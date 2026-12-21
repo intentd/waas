@@ -40,7 +40,6 @@ import (
 	"time"
 
 	"github.com/intentd/waas/internal/build"
-	"github.com/intentd/waas/internal/ci"
 	"github.com/intentd/waas/internal/gitops"
 	"github.com/intentd/waas/internal/policy"
 	"github.com/intentd/waas/internal/promote"
@@ -148,6 +147,7 @@ type Source struct {
 type Git interface {
 	Commit(ctx context.Context, file, message string) (changed bool, err error)
 	Push(ctx context.Context, ref string, attempts int) error
+	Pull(ctx context.Context, ref string) error
 	// PushBranch pushes to branch on origin, over what it held: a branch
 	// of the delivery's own.
 	PushBranch(ctx context.Context, branch string) error
@@ -242,7 +242,7 @@ type Result struct {
 }
 
 // Run delivers r. The Result says how far it got, failing too.
-func Run(ctx context.Context, e services.Entry, r Request, d Deps, ci ci.Context, plan *services.Plan) (res Result, err error) {
+func Run(ctx context.Context, e services.Entry, r Request, d Deps, plan *services.Plan) (res Result, err error) {
 	now := d.Now
 	if now == nil {
 		now = time.Now
@@ -307,7 +307,7 @@ func Run(ctx context.Context, e services.Entry, r Request, d Deps, ci ci.Context
 			if !off(d.Signer) {
 				res.How += " and signed"
 			}
-			return res, land(ctx, e, r, d, file, doc, p, *promoted, &res, ci, plan)
+			return res, land(ctx, e, r, d, file, doc, p, *promoted, &res, plan)
 		}
 		res.Reason = reason
 		fmt.Fprintln(out, "ℹ️", reason)
@@ -353,7 +353,7 @@ func Run(ctx context.Context, e services.Entry, r Request, d Deps, ci ci.Context
 		return res, err
 	}
 	if r.Import != nil {
-		return importImage(ctx, e, r, d, file, doc, p, img, res, ci, plan, out)
+		return importImage(ctx, e, r, d, file, doc, p, img, res, plan, out)
 	}
 	if pre := tests.Of(r.Tests, services.PreBuild); len(pre) > 0 {
 		if err := d.Tests.Run(ctx, pre, services.PreBuild, ""); err != nil {
@@ -404,7 +404,7 @@ func Run(ctx context.Context, e services.Entry, r Request, d Deps, ci ci.Context
 	}
 	res.Image, res.Shown = img, img.Shown(p)
 	res.Outcome = Built
-	return res, land(ctx, e, r, d, file, doc, p, img, &res, ci, plan)
+	return res, land(ctx, e, r, d, file, doc, p, img, &res, plan)
 }
 
 // followsPlan says whether r's delivery still does what the plan decided:
@@ -616,7 +616,7 @@ func land(ctx context.Context,
 	e services.Entry, r Request, d Deps, file string,
 	doc *gitops.Doc, paths gitops.Paths,
 	img gitops.Image, res *Result,
-	ci ci.Context, plan *services.Plan,
+	plan *services.Plan,
 ) error {
 	if r.NoWrite {
 		return nil
@@ -625,17 +625,18 @@ func land(ctx context.Context,
 		if err := waitForNeeds(ctx, r, d); err != nil {
 			return err
 		}
-	}
-	root := d.GitOpsDir
-	if plan != nil { // e is this service's plan entry
-		if err := Recheck(plan, e, root, time.Now()); err != nil {
+
+		// The wait pulled, so what was read before it is stale.
+		var err error
+		paths, file, doc, err = gitops.Open(d.GitOpsDir, r.Target)
+		if err != nil {
 			return err
 		}
 	}
 	if err := gitops.Write(doc, paths, img); err != nil {
 		return fmt.Errorf("%s: %w", file, err)
 	}
-	if err := os.WriteFile(filepath.Join(root, file), doc.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(d.GitOpsDir, file), doc.Bytes(), 0o644); err != nil {
 		return err
 	}
 	msg := fmt.Sprintf("%s: Update %s to %s", r.Environment, r.Service, img.Tag)

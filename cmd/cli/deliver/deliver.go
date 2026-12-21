@@ -199,7 +199,7 @@ func run(cmd *cobra.Command, c ci.Context, f *flags, l config.Layers) (dl.Result
 	}
 
 	if r.NoWrite {
-		res, err := dl.Run(ctx, entry, *r, d, c, p)
+		res, err := dl.Run(ctx, entry, *r, d, p)
 		return res, s, err
 	}
 	src := s.GitOps
@@ -216,7 +216,7 @@ func run(cmd *cobra.Command, c ci.Context, f *flags, l config.Layers) (dl.Result
 			return dl.Result{}, s, fmt.Errorf("deliver: pull_request: %w", err)
 		}
 	}
-	res, err := dl.Run(ctx, entry, *r, d, c, p)
+	res, err := dl.Run(ctx, entry, *r, d, p)
 	return res, s, err
 }
 

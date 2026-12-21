@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/intentd/waas/internal/gitops"
@@ -123,8 +124,14 @@ func waitForNeeds(ctx context.Context, r Request, d Deps) error {
 	}
 
 	pending := append([]Dependency(nil), r.Needs.Dependencies...)
+	out := d.out()
+	fmt.Fprintf(out, "⏳ Waiting for dependencies: %s (timeout %s)\n", serviceNames(pending), timeout)
 
 	for len(pending) > 0 {
+		if err := d.Git.Pull(ctx, r.GitRef); err != nil {
+			return fmt.Errorf("needs: %w", err)
+		}
+
 		var remaining []Dependency
 
 		for _, dep := range pending {
@@ -144,6 +151,8 @@ func waitForNeeds(ctx context.Context, r Request, d Deps) error {
 
 			if img.Tag != dep.Tag {
 				remaining = append(remaining, dep)
+			} else {
+				fmt.Fprintf(out, "✅ %s is delivered: %s\n", dep.Service, dep.Tag)
 			}
 		}
 
@@ -159,10 +168,20 @@ func waitForNeeds(ctx context.Context, r Request, d Deps) error {
 			if errors.Is(ctx.Err(), context.Canceled) {
 				return fmt.Errorf("needs: waiting for dependencies: %w", ctx.Err())
 			}
-			return fmt.Errorf("needs: timed out waiting for dependencies: %w", ctx.Err())
+			return fmt.Errorf("needs: timed out waiting for dependencies: %s: %w", serviceNames(pending), ctx.Err())
 		case <-timer.C:
 		}
 	}
 
 	return nil
+}
+
+// serviceNames returns the dependency services' names joined by ", ",
+// in the order given.
+func serviceNames(deps []Dependency) string {
+	names := make([]string, len(deps))
+	for i, dep := range deps {
+		names[i] = dep.Service
+	}
+	return strings.Join(names, ", ")
 }

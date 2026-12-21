@@ -35,7 +35,7 @@ func TestImport(t *testing.T) {
 	importing(&r, f)
 	r.Tests = []services.Test{{Name: "smoke", Run: "true", Phase: services.PostBuild}}
 	d.Signer = signer{f}
-	res, err := Run(context.Background(), nil, r, d, nil, nil)
+	res, err := Run(context.Background(), nil, r, d, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestImport_PinnedDigest(t *testing.T) {
 	importing(&r, f)
 	delete(f.images, vendor+":26.1.2")
 	r.Import.Given.Digest = digest
-	if _, err := Run(context.Background(), nil, r, d, nil, nil); err != nil || !strings.Contains(strings.Join(f.log, "\n"), "copy "+vendor+"@"+digest) {
+	if _, err := Run(context.Background(), nil, r, d, nil); err != nil || !strings.Contains(strings.Join(f.log, "\n"), "copy "+vendor+"@"+digest) {
 		t.Errorf("%v, did %v", err, f.log)
 	}
 }
@@ -89,7 +89,7 @@ func TestImport_Refused(t *testing.T) {
 		r, d, f := setup(t, "x")
 		importing(&r, f)
 		set(&r, &d, f)
-		_, err := Run(context.Background(), nil, r, d, nil, nil)
+		_, err := Run(context.Background(), nil, r, d, nil)
 		log := strings.Join(f.log, "\n")
 		if err == nil || !strings.Contains(err.Error(), "not imported") || strings.Contains(log, "copy ") || strings.Contains(log, "commit ") {
 			t.Errorf("%s: %v, did\n%s", name, err, log)
@@ -109,7 +109,7 @@ func TestImport_Promotes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		res, err := Run(context.Background(), nil, r, d, nil, nil)
+		res, err := Run(context.Background(), nil, r, d, nil)
 		if err != nil || res.Outcome != want {
 			t.Errorf("staging %s: %v, %+v", staging, err, res)
 		}

@@ -24,7 +24,7 @@ func TestSignImage_AttestsSBOM(t *testing.T) {
 
 	r, d, f := setup(t, "build-5-sha-bbbbbbb")
 	d.Signer, d.SBOM = signer{f}, sbomer{}
-	if _, err := Run(context.Background(), nil, r, d, nil, nil); err != nil {
+	if _, err := Run(context.Background(), nil, r, d, nil); err != nil {
 		t.Fatal(err)
 	}
 	if log := strings.Join(f.log, "\n"); !strings.Contains(log, "sign "+ref+"\n"+attest+"\ncommit ") {
@@ -35,7 +35,7 @@ func TestSignImage_AttestsSBOM(t *testing.T) {
 	r.Promote = &Source{Service: "api-staging", Environment: "staging", Repository: reg + "/api-staging"}
 	r.Promote.Target, _ = gitops.DefaultTarget("api-staging", "staging")
 	d.Signer, d.Verifier, d.SBOM = signer{f}, signer{f}, sbomer{}
-	res, err := Run(context.Background(), nil, r, d, nil, nil)
+	res, err := Run(context.Background(), nil, r, d, nil)
 	if err != nil || res.Outcome != Promoted {
 		t.Fatalf("%v, %+v", err, res)
 	}
@@ -46,7 +46,7 @@ func TestSignImage_AttestsSBOM(t *testing.T) {
 	// Unsigned, nothing is attested.
 	r, d, f = setup(t, "x")
 	d.SBOM = sbomer{}
-	if _, err := Run(context.Background(), nil, r, d, nil, nil); err != nil || strings.Contains(strings.Join(f.log, "\n"), "attest") {
+	if _, err := Run(context.Background(), nil, r, d, nil); err != nil || strings.Contains(strings.Join(f.log, "\n"), "attest") {
 		t.Errorf("unsigned: %v, %v", err, f.log)
 	}
 }
@@ -60,7 +60,7 @@ func TestSignImage_SBOMFailures(t *testing.T) {
 		r, d, f := setup(t, "x")
 		d.Signer = signer{f}
 		set(f, &d)
-		_, err := Run(context.Background(), nil, r, d, nil, nil)
+		_, err := Run(context.Background(), nil, r, d, nil)
 		if err == nil || strings.Contains(strings.Join(f.log, "\n"), "commit ") {
 			t.Errorf("%s: %v, did %v", name, err, f.log)
 		}

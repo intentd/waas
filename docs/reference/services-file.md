@@ -303,8 +303,7 @@ A services file is refused when a service with `needs`:
 - is not in a monorepo, or has `write: false`;
 - names itself, a service its repository doesn't have, or one with `write: false`;
 - names a service that shares no environment with it, or one delivered by pull request in a shared environment.
-
-Don't make services depend on each other in a cycle: each would wait until its timeout.
+- leads back to itself through the services it names (`api → web → api`).
 
 ## Importing an image
 

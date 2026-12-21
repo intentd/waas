@@ -3,6 +3,7 @@ package services
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -49,8 +50,8 @@ func checkNeeds(f *File, root object) {
 
 		checkNeedsRepo(f, root, needs, service, byRepository, repository, at)
 
-		// Validate optional dependency timeout.
 		checkNeedsDuration(root, at+".timeout", needs.Timeout)
+		checkNeedsCycles(f, root, byRepository)
 	}
 }
 
@@ -151,5 +152,46 @@ func checkNeedsDuration(root object, at, value string) {
 
 	if d <= 0 {
 		root.add("%s: duration must be greater than zero", at)
+	}
+}
+
+// checkNeedsCycles reports dependencies that lead back to their own service,
+// which would each wait until the timeout. Self-dependencies and unknown
+// names are reported by checkNeedsRepo.
+func checkNeedsCycles(f *File, root object, byRepository map[string]Entry) {
+	const visiting, visited = 1, 2
+	state := make(map[string]int, len(byRepository))
+	var path []string
+
+	var visit func(repository, name string)
+	visit = func(repository, name string) {
+		key := repository + "\x00" + name
+		switch state[key] {
+		case visited:
+			return
+		case visiting:
+			cycle := append(slices.Clone(path[slices.Index(path, name):]), name)
+			root.add("needs: repository %q has a dependency cycle: %s", repository, strings.Join(cycle, " → "))
+			return
+		}
+
+		state[key] = visiting
+		path = append(path, name)
+
+		if needs, _ := byRepository[key].Needs(); needs != nil {
+			for _, dep := range slices.Sorted(slices.Values(needs.Dependencies)) {
+				if _, ok := byRepository[repository+"\x00"+dep]; ok && dep != name {
+					visit(repository, dep)
+				}
+			}
+		}
+
+		path = path[:len(path)-1]
+		state[key] = visited
+	}
+
+	// File order keeps the errors deterministic.
+	for _, service := range f.Services {
+		visit(service.Repository(), service.Name())
 	}
 }
