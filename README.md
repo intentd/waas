@@ -83,6 +83,7 @@ waas notify --results results                                           # option
 
 - **[Plan](docs/reference/cli.md#waas-plan)** decides what each service should do: nothing, promote, build or import. It checks configuration, policy and permissions first.
 - **[Deliver](docs/reference/cli.md#waas-deliver)** does it, one service at a time: build or copy the image, test, push, sign, attest its SBOM, then write its tag.
+- **[Build](docs/reference/cli.md#waas-build)** runs a delivery's tests, build and scan, publishing nothing, such as on a pull request.
 - **[Notify](docs/reference/cli.md#waas-notify)** sends one Slack summary of the run.
 
 Each command hands the next a file, so each can run in its own job. Your CI only decides when.
