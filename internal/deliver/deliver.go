@@ -40,6 +40,7 @@ import (
 	"time"
 
 	"github.com/intentd/waas/internal/build"
+	"github.com/intentd/waas/internal/ci"
 	"github.com/intentd/waas/internal/gitops"
 	"github.com/intentd/waas/internal/policy"
 	"github.com/intentd/waas/internal/promote"
@@ -84,6 +85,8 @@ type Request struct {
 	// NoWrite writes the image nowhere: no Target, no GitOps repository,
 	// and no Promote.
 	NoWrite bool
+	// Needs are the effective delivery dependencies from the plan.
+	Needs *Needs
 	// Repository is its image without a tag, registry/name.
 	Repository string
 	// Tag is this run's image tag.
@@ -232,14 +235,14 @@ type Result struct {
 	Reason   string
 	Duration time.Duration
 	// Findings are the policy's, of the delivery: its image scan's.
-	Findings []policy.Finding
+	Findings Findings
 	// PullRequest is the page of the pull request the write was proposed
 	// in; "" when it was pushed, or nothing was written.
 	PullRequest string
 }
 
 // Run delivers r. The Result says how far it got, failing too.
-func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
+func Run(ctx context.Context, e services.Entry, r Request, d Deps, ci ci.Context, plan *services.Plan) (res Result, err error) {
 	now := d.Now
 	if now == nil {
 		now = time.Now
@@ -304,7 +307,7 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 			if !off(d.Signer) {
 				res.How += " and signed"
 			}
-			return res, land(ctx, r, d, file, doc, p, *promoted, &res)
+			return res, land(ctx, e, r, d, file, doc, p, *promoted, &res, ci, plan)
 		}
 		res.Reason = reason
 		fmt.Fprintln(out, "ℹ️", reason)
@@ -350,7 +353,7 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 		return res, err
 	}
 	if r.Import != nil {
-		return importImage(ctx, r, d, file, doc, p, img, res, out)
+		return importImage(ctx, e, r, d, file, doc, p, img, res, ci, plan, out)
 	}
 	if pre := tests.Of(r.Tests, services.PreBuild); len(pre) > 0 {
 		if err := d.Tests.Run(ctx, pre, services.PreBuild, ""); err != nil {
@@ -401,7 +404,7 @@ func Run(ctx context.Context, r Request, d Deps) (res Result, err error) {
 	}
 	res.Image, res.Shown = img, img.Shown(p)
 	res.Outcome = Built
-	return res, land(ctx, r, d, file, doc, p, img, &res)
+	return res, land(ctx, e, r, d, file, doc, p, img, &res, ci, plan)
 }
 
 // followsPlan says whether r's delivery still does what the plan decided:
@@ -609,14 +612,30 @@ func holds(ctx context.Context, r Request, d Deps, file string, doc *gitops.Doc,
 // land writes img into the values file, then commits and pushes it, or for
 // a PullRequest, proposes it (res.PullRequest); for NoWrite, nothing. res
 // is the delivery so far, for the pull request's body.
-func land(ctx context.Context, r Request, d Deps, file string, doc *gitops.Doc, p gitops.Paths, img gitops.Image, res *Result) error {
+func land(ctx context.Context,
+	e services.Entry, r Request, d Deps, file string,
+	doc *gitops.Doc, paths gitops.Paths,
+	img gitops.Image, res *Result,
+	ci ci.Context, plan *services.Plan,
+) error {
 	if r.NoWrite {
 		return nil
 	}
-	if err := gitops.Write(doc, p, img); err != nil {
+	if r.Needs.HasDeps() {
+		if err := waitForNeeds(ctx, r, d); err != nil {
+			return err
+		}
+	}
+	root := d.GitOpsDir
+	if plan != nil { // e is this service's plan entry
+		if err := Recheck(plan, e, root, time.Now()); err != nil {
+			return err
+		}
+	}
+	if err := gitops.Write(doc, paths, img); err != nil {
 		return fmt.Errorf("%s: %w", file, err)
 	}
-	if err := os.WriteFile(filepath.Join(d.GitOpsDir, file), doc.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, file), doc.Bytes(), 0o644); err != nil {
 		return err
 	}
 	msg := fmt.Sprintf("%s: Update %s to %s", r.Environment, r.Service, img.Tag)
@@ -627,6 +646,12 @@ func land(ctx context.Context, r Request, d Deps, file string, doc *gitops.Doc, 
 	if !changed {
 		return nil
 	}
+	if plan != nil {
+		if findings := CheckPolicy(plan, root, time.Now()); findings != nil {
+			return fmt.Errorf("pre-write policy check: %w", findings.Report(ci))
+		}
+	}
+
 	if r.PullRequest != nil {
 		return propose(ctx, r, d, file, img, res)
 	}

@@ -93,13 +93,23 @@ func (e Entry) promotes() bool { return e[fieldPromotion] != nil }
 // service can be delivered.
 type Needs struct {
 	Dependencies map[string]Dependency `json:"dependencies"`
-	Delay        string                `json:"delay,omitempty"`
 	Timeout      string                `json:"timeout,omitempty"`
 }
 
 // Dependency identifies a service required before delivery.
 type Dependency struct {
 	Repository string `json:"repository,omitempty"`
+}
+
+// HasNeeds reports whether the service has delivery dependencies.
+func (e Entry) HasNeeds() bool {
+	needs, _ := e.Needs()
+	return needs != nil && len(needs.Dependencies) > 0
+}
+
+// HasDeps reports whether any delivery dependencies remain.
+func (n *Needs) HasDeps() bool {
+	return n != nil && len(n.Dependencies) > 0
 }
 
 // Needs is the services this entry needs delivered before its own delivery.
@@ -130,7 +140,7 @@ func (e Entry) Needs() (*Needs, []error) {
 		}
 
 	case map[string]any:
-		// Full form: needs: { dependencies: ..., delay: ..., timeout: ... }
+		// Full form: needs: { dependencies: [] ..., timeout: ... }
 		if raw, ok := v["dependencies"]; ok && raw != nil {
 			switch dependencies := raw.(type) {
 			case []any:
@@ -166,9 +176,6 @@ func (e Entry) Needs() (*Needs, []error) {
 			}
 		}
 
-		if delay, ok := v["delay"].(string); ok {
-			needs.Delay = delay
-		}
 		if timeout, ok := v["timeout"].(string); ok {
 			needs.Timeout = timeout
 		}
@@ -199,9 +206,6 @@ func (e Entry) SetNeeds(needs *Needs) {
 
 	value := map[string]any{
 		"dependencies": needs.Dependencies,
-	}
-	if needs.Delay != "" {
-		value["delay"] = needs.Delay
 	}
 	if needs.Timeout != "" {
 		value["timeout"] = needs.Timeout

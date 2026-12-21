@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/intentd/waas/internal/ci"
 	"github.com/intentd/waas/internal/gitops"
 	"github.com/intentd/waas/internal/policy"
 	"github.com/intentd/waas/internal/services"
@@ -53,7 +54,7 @@ func VerifierOf(v *services.Verify) sign.Verifier {
 // nothing. The tests get the image as the Dockerfile names it, name:tag,
 // pulled by digest and tagged so in the local Docker: what a test gives a
 // chart is a repository and a tag, and the tag is the digest's.
-func importImage(ctx context.Context, r Request, d Deps, file string, doc *gitops.Doc, p gitops.Paths, img gitops.Image, res Result, out io.Writer) (Result, error) {
+func importImage(ctx context.Context, e services.Entry, r Request, d Deps, file string, doc *gitops.Doc, p gitops.Paths, img gitops.Image, res Result, ci ci.Context, plan *services.Plan, out io.Writer) (Result, error) {
 	g := r.Import.Given
 	digest := g.Digest
 	if digest == "" {
@@ -107,5 +108,5 @@ func importImage(ctx context.Context, r Request, d Deps, file string, doc *gitop
 	}
 	res.Image, res.Shown = img, img.Shown(p)
 	res.Outcome = Imported
-	return res, land(ctx, r, d, file, doc, p, img, &res)
+	return res, land(ctx, e, r, d, file, doc, p, img, &res, ci, plan)
 }

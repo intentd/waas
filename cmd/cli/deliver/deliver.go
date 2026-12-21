@@ -81,7 +81,7 @@ service with write: false, it stops once the image is pushed and signed.`,
 			if tag == "" {
 				tag = f.r.Tag
 			}
-			if perr := cmdutil.ReportPolicy(c, res.Findings); perr != nil {
+			if perr := res.Findings.Report(c); perr != nil {
 				err = errors.Join(err, perr)
 			}
 			r := notify.Result{Service: f.r.Service, Environment: f.r.Environment, Outcome: string(res.Outcome), Status: status,
@@ -199,7 +199,7 @@ func run(cmd *cobra.Command, c ci.Context, f *flags, l config.Layers) (dl.Result
 	}
 
 	if r.NoWrite {
-		res, err := dl.Run(ctx, *r, d)
+		res, err := dl.Run(ctx, entry, *r, d, c, p)
 		return res, s, err
 	}
 	src := s.GitOps
@@ -216,7 +216,7 @@ func run(cmd *cobra.Command, c ci.Context, f *flags, l config.Layers) (dl.Result
 			return dl.Result{}, s, fmt.Errorf("deliver: pull_request: %w", err)
 		}
 	}
-	res, err := dl.Run(ctx, *r, d)
+	res, err := dl.Run(ctx, entry, *r, d, c, p)
 	return res, s, err
 }
 

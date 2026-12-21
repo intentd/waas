@@ -80,7 +80,6 @@ services:
           repository: payments
         worker:
           repository: payments
-      delay: 30s
       timeout: 5m
 `
 	f, err := Parse("s.yaml", []byte(doc))
@@ -98,7 +97,6 @@ services:
 			"api":    {Repository: "payments"},
 			"worker": {Repository: "payments"},
 		},
-		Delay:   "30s",
 		Timeout: "5m",
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -117,7 +115,6 @@ services:
         api:
           repository: payments
           branch: main
-      delay: 30s
       timeout: 5m
       retries: 3
 `
@@ -129,7 +126,7 @@ services:
 
 	want := []string{
 		`line 10: unknown field "branch"`,
-		`line 13: unknown field "retries"`,
+		`line 12: unknown field "retries"`,
 	}
 	if !reflect.DeepEqual(inv.Problems, want) {
 		t.Errorf("problems:\n got %q\nwant %q", inv.Problems, want)

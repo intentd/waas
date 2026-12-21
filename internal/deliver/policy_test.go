@@ -89,7 +89,7 @@ func TestRun_Scan(t *testing.T) {
 			var ignore, held string
 			d.Scanner = scanner{f: f, found: tc.found, ignore: &ignore, held: &held}
 			r.Scan = &policy.Scan{Service: "api", OnViolation: tc.on, Severity: []string{"CRITICAL", "HIGH"}, IgnoreFile: tc.ignore}
-			res, err := Run(context.Background(), r, d)
+			res, err := Run(context.Background(), nil, r, d, nil, nil)
 			log := strings.Join(f.log, "\n")
 			if !strings.Contains(log, "image "+image+" load=yes") || !strings.Contains(log, "scan "+image+" CRITICAL,HIGH") {
 				t.Errorf("not loaded and scanned:\n%s", log)
@@ -118,7 +118,7 @@ func TestRun_ScanIgnoreFileProblems(t *testing.T) {
 		var ignore, held string
 		d.Scanner = scanner{f: f, ignore: &ignore, held: &held}
 		r.Scan = &policy.Scan{Service: "api", OnViolation: policy.Deny, Severity: []string{"HIGH"}, IgnoreFile: path}
-		if _, err := Run(context.Background(), r, d); err == nil || strings.Contains(strings.Join(f.log, "\n"), "push-image") {
+		if _, err := Run(context.Background(), nil, r, d, nil, nil); err == nil || strings.Contains(strings.Join(f.log, "\n"), "push-image") {
 			t.Errorf("%s: err %v, log %v", path, err, f.log)
 		}
 	}

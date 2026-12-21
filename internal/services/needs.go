@@ -18,7 +18,7 @@ import (
 //   - Each dependency uses direct GitOps writes, without pull requests, in
 //     every shared environment.
 //
-// It also validates the optional dependency delay and timeout durations.
+// It also validates the optional dependency timeout duration.
 func checkNeeds(f *File, root object) {
 	// Index services by repository and name. Service names are not
 	// necessarily unique across repositories.
@@ -51,7 +51,6 @@ func checkNeeds(f *File, root object) {
 		checkNeedsRepo(f, root, needs, service, byRepository, repository, at)
 
 		// Validate optional dependency timing settings.
-		checkNeedsDuration(root, at+".delay", needs.Delay)
 		checkNeedsDuration(root, at+".timeout", needs.Timeout)
 	}
 }

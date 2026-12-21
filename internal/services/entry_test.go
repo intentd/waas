@@ -157,7 +157,6 @@ func TestEntryNeeds(t *testing.T) {
 					"api":    map[string]any{"repository": "payments"},
 					"worker": map[string]any{"repository": "payments"},
 				},
-				"delay":   "10s",
 				"timeout": "5m",
 			}},
 			want: &Needs{
@@ -165,7 +164,6 @@ func TestEntryNeeds(t *testing.T) {
 					"api":    {Repository: "payments"},
 					"worker": {Repository: "payments"},
 				},
-				Delay:   "10s",
 				Timeout: "5m",
 			},
 		},
@@ -191,7 +189,6 @@ func TestEntry_SetNeeds(t *testing.T) {
 		Dependencies: map[string]Dependency{
 			"api": {Repository: "payments"},
 		},
-		Delay:   "30s",
 		Timeout: "5m",
 	})
 
@@ -204,7 +201,6 @@ func TestEntry_SetNeeds(t *testing.T) {
 		Dependencies: map[string]Dependency{
 			"api": {Repository: "payments"},
 		},
-		Delay:   "30s",
 		Timeout: "5m",
 	}
 	if !reflect.DeepEqual(got, want) {

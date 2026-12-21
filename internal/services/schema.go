@@ -169,7 +169,6 @@ func (p *promoteSchema) UnmarshalYAML(n *yaml.Node) error {
 
 type needsSchema struct {
 	Dependencies *dependenciesSchema `yaml:"dependencies"`
-	Delay        string              `yaml:"delay,omitempty"`
 	Timeout      string              `yaml:"timeout,omitempty"`
 
 	shorthand []string

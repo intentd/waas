@@ -103,6 +103,7 @@ One entry per service:
 | `image` | `false` | `true`: deliver the image its Dockerfile names, instead of building ([Importing an image](#importing-an-image)) |
 | `verify` | none | with `image`: how the image's own signature is checked before it's imported |
 | `write` | `true` | `false`: push and sign the image only, and write it nowhere ([Writing nothing](#writing-nothing)) |
+| `needs` | none | services whose delivery must complete before this one proceeds ([Delivery dependencies](#delivery-dependencies)) |
 | `pull_request` | the environment's | write the image through a pull request, not a push ([Writing through a pull request](#writing-through-a-pull-request)); `false` pushes |
 | `promote` | the environment before, the same service | where its image is promoted from, or `false` to always build ([Promotion](#promotion)) |
 | `tests` | none | the service's tests ([Tests](#tests)) |
@@ -268,6 +269,46 @@ When something else writes the tag, such as a Terraform stack that pins the vers
 - **No `values`:** there's nowhere to write.
 - **No `build.paths`:** there's no image written to compare them with.
 - **The result says what was pushed:** `image` is the whole reference with its digest, and `file` is empty ([outputs](outputs.md#waas-deliver)).
+
+## Delivery dependencies
+
+A service can depend on other services in the same monorepo. `needs` makes its delivery wait until each dependency has been delivered to GitOps for the same build tag. It coordinates delivery, not building: services are still built independently, as usual.
+
+```yaml
+services:
+  - name: api
+    repository: shop
+  - name: storefront
+    repository: shop
+    needs: [api]
+```
+
+The short form lists service names. Dependencies belong to the declaring service's repository.
+
+The full form lets you configure how long to wait after a dependency has been written, and how long to wait for all dependencies:
+
+```yaml
+services:
+  - name: storefront
+    repository: shop
+    needs:
+      dependencies: [api, worker]
+      timeout: 5m
+```
+
+| Field | Default | What it is |
+|---|---|---|
+| `dependencies` | none | A list of services whose delivery must complete first |
+| `timeout` | 5 minutes | Maximum time to wait for all dependencies |
+
+- **Same build:** A dependency must have a delivery record for the same build tag. A delivery from another build does not satisfy it.
+- **Only changed services:** Dependencies that are unchanged, or absent from the current environment's plan, are not waited for.
+- **Environment-specific:** Only dependencies delivered to the same environment participate. Services must share at least one delivery environment.
+- **Direct GitOps writes:** The declaring service and each dependency must write to GitOps. Dependencies must use direct writes, not pull requests, in every shared environment. A pull request does not satisfy a dependency because it has not yet updated the GitOps branch.
+- **Timeout:** The timeout covers the entire wait. If it expires, the dependent service's delivery fails. Independent services continue.
+- **Retry:** Deliveries are independently retryable. If a dependent delivery fails while waiting, rerunning it checks the dependency records again; dependencies do not need to be rebuilt or delivered again.
+
+`needs` is supported only for monorepositories. It does not change build ordering or make one service's build depend on another's.
 
 ## Importing an image
 

@@ -30,16 +30,13 @@ services:
   - { name: api, repository: payments, needs: [missing] }
   - { name: web, repository: payments, needs: [web] }
   - { name: worker, repository: payments, needs: [api, api] }
-  - { name: jobs, repository: payments, needs: { dependencies: [api], delay: invalid, timeout: 5m } }
-  - { name: tasks, repository: payments, needs: { dependencies: [api], delay: 0s, timeout: -1m } }
+  - { name: tasks, repository: payments, needs: { dependencies: [api], timeout: -1m } }
 `))
 	for _, want := range []string{
 		`services[0].needs: dependency "missing" is not a service`,
 		`services[1].needs: service "web" cannot depend on itself`,
 		`services[2].needs: duplicate dependency "api"`,
-		`services[3].needs.delay: invalid duration "invalid"`,
-		`services[4].needs.delay: duration must be greater than zero`,
-		`services[4].needs.timeout: duration must be greater than zero`,
+		`services[3].needs.timeout: duration must be greater than zero`,
 	} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want %q in:\n%v", want, err)

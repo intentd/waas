@@ -193,7 +193,7 @@ func TestBuilt(t *testing.T) {
 	r, d, f := setup(t, "build-5-sha-bbbbbbb")
 	r.Tests = []services.Test{{Name: "u", Run: "true", Phase: services.PreBuild}, {Name: "s", Run: "true", Phase: services.PostBuild}}
 	d.Signer = signer{f}
-	res, err := Run(context.Background(), r, d)
+	res, err := Run(context.Background(), nil, r, d, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestBuilt(t *testing.T) {
 func TestUnchanged(t *testing.T) {
 	r, d, f := setup(t, "build-5-sha-bbbbbbb")
 	r.Tag = "build-1-sha-aaaaaaa" // what production holds
-	res, err := Run(context.Background(), r, d)
+	res, err := Run(context.Background(), nil, r, d, nil, nil)
 	if err != nil || res.Outcome != Unchanged || len(f.log) != 0 {
 		t.Errorf("re-run: %v, %+v, did %v", err, res, f.log)
 	}
@@ -229,7 +229,7 @@ func TestPromoted(t *testing.T) {
 	r.Promote = &Source{Service: "api-staging", Environment: "staging", Repository: reg + "/api-staging"}
 	r.Promote.Target, _ = gitops.DefaultTarget("api-staging", "staging")
 	d.Signer, d.Verifier = signer{f}, signer{f}
-	res, err := Run(context.Background(), r, d)
+	res, err := Run(context.Background(), nil, r, d, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +249,7 @@ func TestPromoted(t *testing.T) {
 
 	// Run again: the values hold it, nothing is copied or signed.
 	f.log = nil
-	res, err = Run(context.Background(), r, d)
+	res, err = Run(context.Background(), nil, r, d, nil, nil)
 	if err != nil || res.Outcome != Unchanged || len(f.log) != 0 {
 		t.Errorf("re-run: %v, %+v, did %v", err, res, f.log)
 	}
@@ -269,7 +269,7 @@ func TestPromotion_FallsBackToBuild(t *testing.T) {
 			d.Signer = signer{f}
 		}
 		tc(f)
-		res, err := Run(context.Background(), r, d)
+		res, err := Run(context.Background(), nil, r, d, nil, nil)
 		// A copy the signer refused fails to sign the build too.
 		built := err == nil && res.Outcome == Built
 		if !strings.Contains(res.Reason, "building") || (name != "copy not signed") != built {
@@ -280,7 +280,7 @@ func TestPromotion_FallsBackToBuild(t *testing.T) {
 	r, d, _ := setup(t, "x")
 	r.Promote = &Source{Service: "web-staging", Environment: "staging"}
 	r.Promote.Target, _ = gitops.DefaultTarget("web-staging", "staging")
-	if res, err := Run(context.Background(), r, d); err != nil || res.Outcome != Built {
+	if res, err := Run(context.Background(), nil, r, d, nil, nil); err != nil || res.Outcome != Built {
 		t.Errorf("no source: %v, %+v", err, res)
 	}
 }
@@ -301,7 +301,7 @@ func TestPromotion_TooOldFallsBackToBuild(t *testing.T) {
 	}
 	r.Promote.Target, _ = gitops.DefaultTarget("api-staging", "staging")
 
-	res, err := Run(context.Background(), r, d)
+	res, err := Run(context.Background(), nil, r, d, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,7 +404,7 @@ func TestFailures(t *testing.T) {
 		r, d, f := setup(t, "x")
 		r.Tests = []services.Test{{Name: "s", Run: "true", Phase: services.PostBuild}}
 		tc.set(f, &d)
-		_, err := Run(context.Background(), r, d)
+		_, err := Run(context.Background(), nil, r, d, nil, nil)
 		log := strings.Join(f.log, "\n")
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v", name, err)

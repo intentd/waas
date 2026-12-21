@@ -129,6 +129,23 @@ func (p *Plan) Totals() []Total {
 	return append(out, Total{Promote, n[Promote]}, Total{Unchanged, n[Unchanged]})
 }
 
+// Find returns the service named name in repository, if present.
+func (entries Entries) Find(repository, name string) (Entry, bool) {
+	for _, e := range entries {
+		if e.Repository() == repository && e.Name() == name {
+			return e, true
+		}
+	}
+	return nil, false
+}
+
+// GitOpsTarget returns the service's GitOps target from the plan.
+// The second result is false when the service writes nowhere.
+func (e Entry) GitOpsTarget() (Target, bool) {
+	target, ok := e[fieldGitOps].(Target)
+	return target, ok
+}
+
 // PlanPush resolves what r's repository delivers and routes branch through
 // its environments (Resolve's routes).
 func PlanPush(r Request, branch string) (*Plan, error) {

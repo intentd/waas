@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/intentd/waas/internal/ci"
 	"github.com/intentd/waas/internal/policy"
 	"github.com/intentd/waas/internal/scan"
 	"github.com/intentd/waas/internal/services"
@@ -22,17 +23,39 @@ const DefaultDockerfile = "Dockerfile"
 // CheckPolicy checks each service of p that changes (Work) against p's
 // policy, its Dockerfile read under root, the repository's checkout, on
 // today. Each service carries its findings; all of them are returned.
-func CheckPolicy(p *services.Plan, root string, today time.Time) []policy.Finding {
+func CheckPolicy(p *services.Plan, root string, today time.Time) Findings {
 	if p.Policy == nil {
 		return nil
 	}
-	var all []policy.Finding
+	var all Findings
 	for _, e := range p.Work() {
 		fs := p.Policy.Check(Subject(p, e, root), today)
 		e.SetFindings(fs)
 		all = append(all, fs...)
 	}
 	return all
+}
+
+type Findings []policy.Finding
+
+// Report reports the policy's findings from c's run: each finding is
+// emitted as an annotation (warnings as warnings, denials as errors), and all
+// findings are included in a "Policy" section of the summary. If there are no
+// findings, it does nothing.
+func (fs Findings) Report(c ci.Context) error {
+	if len(fs) == 0 {
+		return nil
+	}
+	for _, f := range fs {
+		level := ci.Warning
+		if f.OnViolation == policy.Deny {
+			level = ci.Error
+		}
+		if err := c.Annotate(level, "Policy: "+f.Rule, f.Message); err != nil {
+			return err
+		}
+	}
+	return c.Summary(policy.Summary(fs))
 }
 
 // Subject is entry e's delivery in plan p, as the policy checks it: its
@@ -68,7 +91,7 @@ func Recheck(p *services.Plan, e services.Entry, root string, today time.Time) e
 // scanImage scans image as s says: its ignore file read from the GitOps
 // checkout, else an empty one, so the service repository's .trivyignore is
 // never read. The findings, and an error when they deny.
-func scanImage(ctx context.Context, s *policy.Scan, image string, d Deps, out io.Writer) ([]policy.Finding, error) {
+func scanImage(ctx context.Context, s *policy.Scan, image string, d Deps, out io.Writer) (Findings, error) {
 	if d.Scanner == nil {
 		return nil, errors.New("the policy scans images, and no scanner is set")
 	}

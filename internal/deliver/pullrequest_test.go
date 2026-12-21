@@ -39,7 +39,7 @@ func TestBuilt_Proposed(t *testing.T) {
 	r.GitOpsRepository = "acme/gitops"
 	p := &proposer{f: f}
 	d.Proposer = p
-	res, err := Run(context.Background(), r, d)
+	res, err := Run(context.Background(), nil, r, d, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestProposed_Already(t *testing.T) {
 	p := &proposer{f: f, open: "https://source.example/acme/gitops/pull/7"}
 	d.Proposer = p
 	f.branches = map[string]string{"waas/production/api-production": "services:\n  api-production:\n    tag: " + tag + "\n"}
-	res, err := Run(context.Background(), r, d)
+	res, err := Run(context.Background(), nil, r, d, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestProposed_Already(t *testing.T) {
 
 	// Its pull request closed: built and proposed again.
 	p.open, f.log = "", nil
-	res, err = Run(context.Background(), r, d)
+	res, err = Run(context.Background(), nil, r, d, nil, nil)
 	if err != nil || res.Outcome != Proposed || !strings.Contains(strings.Join(f.log, "\n"), "push-branch waas/production/api-production") {
 		t.Errorf("closed: %v, %+v, did %v", err, res, f.log)
 	}
@@ -95,7 +95,7 @@ func TestProposed_AlreadyPromoted(t *testing.T) {
 	r.PullRequest, r.GitOpsRepository = &services.PullRequest{}, "acme/gitops"
 	d.Proposer = &proposer{f: f, open: "https://source.example/acme/gitops/pull/8"}
 	f.branches = map[string]string{"waas/production/api-production": "services:\n  api-production:\n    tag: build-5-sha-bbbbbbb\n"}
-	res, err := Run(context.Background(), r, d)
+	res, err := Run(context.Background(), nil, r, d, nil, nil)
 	if err != nil || res.Outcome != Unchanged || res.Image.Tag != "build-5-sha-bbbbbbb" || strings.Contains(strings.Join(f.log, "\n"), "copy") {
 		t.Errorf("%v, %+v, did %v", err, res, f.log)
 	}
@@ -106,7 +106,7 @@ func TestProposed_AlreadyPromoted(t *testing.T) {
 func TestProposed_NeedsAForge(t *testing.T) {
 	r, d, f := setup(t, "build-5-sha-bbbbbbb")
 	r.PullRequest = &services.PullRequest{}
-	if _, err := Run(context.Background(), r, d); err == nil || !strings.Contains(err.Error(), "forge") || len(f.log) != 0 {
+	if _, err := Run(context.Background(), nil, r, d, nil, nil); err == nil || !strings.Contains(err.Error(), "forge") || len(f.log) != 0 {
 		t.Errorf("want refused before building: %v, did %v", err, f.log)
 	}
 }
@@ -137,7 +137,7 @@ func TestProposed_AlreadyBuiltFromPaths(t *testing.T) {
 	f.branches = map[string]string{"waas/production/api-production": "services:\n  api-production:\n    tag: build-7-sha-ddddddd\n"}
 	ran := 0
 	d.Compare = compareBy(func(from string) int { ran++; return map[string]int{"aaaaaaa": 1, "ddddddd": 0}[from] })
-	res, err := Run(context.Background(), r, d)
+	res, err := Run(context.Background(), nil, r, d, nil, nil)
 	if err != nil || res.Outcome != Unchanged || res.Image.Tag != "build-7-sha-ddddddd" || res.PullRequest != "https://source.example/acme/gitops/pull/9" {
 		t.Fatalf("%v, %+v, did %v", err, res, f.log)
 	}
@@ -147,7 +147,7 @@ func TestProposed_AlreadyBuiltFromPaths(t *testing.T) {
 
 	d.Compare = compareBy(func(string) int { return 1 })
 	f.log = nil
-	if res, err := Run(context.Background(), r, d); err != nil || res.Outcome != Proposed {
+	if res, err := Run(context.Background(), nil, r, d, nil, nil); err != nil || res.Outcome != Proposed {
 		t.Errorf("changed: %v, %+v", err, res)
 	}
 }
@@ -169,7 +169,7 @@ func TestPreview_ProposedAlready(t *testing.T) {
 		t.Fatalf("%v, %+v", err, c)
 	}
 	r.Planned = &c.Change
-	if res, err := Run(ctx, r, d); err != nil || res.Outcome != Unchanged || res.PullRequest == "" {
+	if res, err := Run(ctx, nil, r, d, nil, nil); err != nil || res.Outcome != Unchanged || res.PullRequest == "" {
 		t.Errorf("as planned: %v, %+v", err, res)
 	}
 }
