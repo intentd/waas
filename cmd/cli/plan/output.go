@@ -199,13 +199,7 @@ func gitopsSummary(entries services.Entries) string {
 
 		dependencies := "—"
 		if needs != nil && len(needs.Dependencies) > 0 {
-			names := make([]string, 0, len(needs.Dependencies))
-			for name, dependency := range needs.Dependencies {
-				if dependency.Repository != "" && dependency.Repository != e.Repository() {
-					name = dependency.Repository + "/" + name
-				}
-				names = append(names, name)
-			}
+			names := slices.Clone(needs.Dependencies)
 			slices.Sort(names)
 			dependencies = strings.Join(names, ", ")
 		}

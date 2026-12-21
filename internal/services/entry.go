@@ -3,6 +3,7 @@ package services
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/intentd/waas/internal/policy"
 )
@@ -92,13 +93,8 @@ func (e Entry) promotes() bool { return e[fieldPromotion] != nil }
 // Needs describes the services that must be delivered before this
 // service can be delivered.
 type Needs struct {
-	Dependencies map[string]Dependency `json:"dependencies"`
-	Timeout      string                `json:"timeout,omitempty"`
-}
-
-// Dependency identifies a service required before delivery.
-type Dependency struct {
-	Repository string `json:"repository,omitempty"`
+	Dependencies []string `json:"dependencies"`
+	Timeout      string   `json:"timeout,omitempty"`
 }
 
 // HasNeeds reports whether the service has delivery dependencies.
@@ -120,59 +116,52 @@ func (e Entry) Needs() (*Needs, []error) {
 	}
 
 	needs := &Needs{
-		Dependencies: make(map[string]Dependency),
+		Dependencies: []string{},
 	}
 	var errs []error
+
+	add := func(dependencies []any, field string) {
+		for i, dependency := range dependencies {
+			name, ok := dependency.(string)
+			if !ok {
+				errs = append(errs, fmt.Errorf("%s[%d] must be a string", field, i))
+				continue
+			}
+			if err := addDependency(&needs.Dependencies, name); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+
+	addStrings := func(dependencies []string) {
+		for _, name := range dependencies {
+			if err := addDependency(&needs.Dependencies, name); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
 
 	switch v := v.(type) {
 	case []any:
 		// Shorthand: needs: [api, worker]
-		for i, dependency := range v {
-			name, ok := dependency.(string)
-			if !ok {
-				errs = append(errs, fmt.Errorf("needs[%d] must be a string", i))
-				continue
-			}
+		add(v, "needs")
 
-			if err := addDependency(needs.Dependencies, name); err != nil {
-				errs = append(errs, err)
-			}
-		}
+	case []string:
+		// Shorthand stored in an in-memory plan entry.
+		addStrings(v)
 
 	case map[string]any:
-		// Full form: needs: { dependencies: [] ..., timeout: ... }
+		// Full form: needs: { dependencies: [api, worker], timeout: 5m }
 		if raw, ok := v["dependencies"]; ok && raw != nil {
 			switch dependencies := raw.(type) {
 			case []any:
-				// Shorthand dependencies inside the full form.
-				for i, dependency := range dependencies {
-					name, ok := dependency.(string)
-					if !ok {
-						errs = append(errs, fmt.Errorf(
-							"needs.dependencies[%d] must be a string", i,
-						))
-						continue
-					}
+				add(dependencies, "needs.dependencies")
 
-					if err := addDependency(needs.Dependencies, name); err != nil {
-						errs = append(errs, err)
-					}
-				}
+			case []string:
+				addStrings(dependencies)
 
 			default:
-				data, err := json.Marshal(dependencies)
-				if err != nil {
-					errs = append(errs, fmt.Errorf(
-						"needs.dependencies is not valid: %w", err,
-					))
-					break
-				}
-
-				if err := json.Unmarshal(data, &needs.Dependencies); err != nil {
-					errs = append(errs, fmt.Errorf(
-						"needs.dependencies is not valid: %w", err,
-					))
-				}
+				errs = append(errs, fmt.Errorf("needs.dependencies must be a list"))
 			}
 		}
 
@@ -188,12 +177,14 @@ func (e Entry) Needs() (*Needs, []error) {
 	return needs, errs
 }
 
-func addDependency(dependencies map[string]Dependency, name string) error {
-	if _, exists := dependencies[name]; exists {
-		return fmt.Errorf("duplicate dependency %q", name)
+func addDependency(dependencies *[]string, name string) error {
+	for _, existing := range *dependencies {
+		if existing == name {
+			return fmt.Errorf("duplicate dependency %q", name)
+		}
 	}
 
-	dependencies[name] = Dependency{}
+	*dependencies = append(*dependencies, name)
 	return nil
 }
 
@@ -205,7 +196,7 @@ func (e Entry) SetNeeds(needs *Needs) {
 	}
 
 	value := map[string]any{
-		"dependencies": needs.Dependencies,
+		"dependencies": slices.Clone(needs.Dependencies),
 	}
 	if needs.Timeout != "" {
 		value["timeout"] = needs.Timeout

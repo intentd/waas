@@ -191,17 +191,12 @@ func (entries Entries) ResolveNeeds() {
 		}
 
 		repository := e.Repository()
-		dependencies := make(map[string]Dependency, len(needs.Dependencies))
+		dependencies := make([]string, 0, len(needs.Dependencies))
 
-		for name, dependency := range needs.Dependencies {
-			dependencyRepository := dependency.Repository
-			if dependencyRepository == "" {
-				dependencyRepository = repository
-			}
-
-			key := dependencyRepository + "\x00" + name
+		for _, name := range needs.Dependencies {
+			key := repository + "\x00" + name
 			if action, exists := actions[key]; exists && action != Unchanged {
-				dependencies[name] = dependency
+				dependencies = append(dependencies, name)
 			}
 		}
 

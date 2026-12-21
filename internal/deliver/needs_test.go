@@ -39,10 +39,8 @@ func TestResolveNeeds(t *testing.T) {
 			"name":       "web",
 			"repository": "shop",
 			"needs": map[string]any{
-				"dependencies": map[string]any{
-					"api": map[string]any{},
-				},
-				"timeout": "5m",
+				"dependencies": []string{"api"},
+				"timeout":      "5m",
 			},
 		}
 	}

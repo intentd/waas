@@ -11,8 +11,7 @@ import (
 //
 //   - The service's repository is a monorepo.
 //   - The declaring service writes to GitOps.
-//   - Each dependency belongs to the same repository.
-//   - Each dependency exists and is not the declaring service itself.
+//   - Each dependency exists in the same repository and is not the service itself.
 //   - Each dependency writes to GitOps.
 //   - The services share at least one delivery environment.
 //   - Each dependency uses direct GitOps writes, without pull requests, in
@@ -50,13 +49,13 @@ func checkNeeds(f *File, root object) {
 
 		checkNeedsRepo(f, root, needs, service, byRepository, repository, at)
 
-		// Validate optional dependency timing settings.
+		// Validate optional dependency timeout.
 		checkNeedsDuration(root, at+".timeout", needs.Timeout)
 	}
 }
 
 // checkNeedsRepo validates the repository and delivery environment of each
-// dependency. Cross-repository dependencies are not supported.
+// dependency. Dependencies belong to the declaring service's repository.
 func checkNeedsRepo(
 	f *File,
 	root object,
@@ -71,39 +70,21 @@ func checkNeedsRepo(
 	}
 
 	// Sort names so validation errors are reported deterministically.
-	names := make([]string, 0, len(needs.Dependencies))
-	for name := range needs.Dependencies {
-		names = append(names, name)
-	}
+	names := slices.Clone(needs.Dependencies)
 	slices.Sort(names)
 
 	for _, name := range names {
-		dependencyRepository := needs.Dependencies[name].Repository
-		if dependencyRepository == "" {
-			// Shorthand dependencies belong to the declaring service's
-			// repository.
-			dependencyRepository = repository
-		}
-
-		if dependencyRepository != repository {
-			root.add(
-				"%s: dependency %q belongs to repository %q; cross-repository dependencies are not supported",
-				at, name, dependencyRepository,
-			)
-			continue
-		}
-
 		if name == service.Name() {
 			root.add("%s: service %q cannot depend on itself", at, name)
 			continue
 		}
 
 		// Resolve dependencies within the declaring service's repository.
-		dependency, ok := byRepository[dependencyRepository+"\x00"+name]
+		dependency, ok := byRepository[repository+"\x00"+name]
 		if !ok {
 			root.add(
 				"%s: dependency %q is not a service in repository %q",
-				at, name, dependencyRepository,
+				at, name, repository,
 			)
 			continue
 		}
@@ -111,6 +92,7 @@ func checkNeedsRepo(
 			root.add("%s: dependency %q does not write to GitOps", at, name)
 			continue
 		}
+
 		environments := f.EnvironmentsOf(service)
 		dependencyEnvironments := f.EnvironmentsOf(dependency)
 
@@ -119,6 +101,7 @@ func checkNeedsRepo(
 		if !sharesEnvironment(environments, dependencyEnvironments) {
 			root.add("%s: dependency %q has no delivery environment in common", at, name)
 		}
+
 		for _, envName := range environments {
 			if !slices.Contains(dependencyEnvironments, envName) {
 				continue

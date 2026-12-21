@@ -33,20 +33,14 @@ func TestPlan_ResolveNeeds(t *testing.T) {
 				{"name": "worker", "repository": "payments", "action": Promote},
 				{"name": "web", "repository": "payments", "action": Build,
 					"needs": map[string]any{
-						"dependencies": map[string]any{
-							"api":    map[string]any{"repository": "payments"},
-							"worker": map[string]any{"repository": "payments"},
-						},
-						"timeout": "5m",
+						"dependencies": []string{"api", "worker"},
+						"timeout":      "5m",
 					}},
 			},
 			want: map[string]*Needs{
 				"web": {
-					Dependencies: map[string]Dependency{
-						"api":    {Repository: "payments"},
-						"worker": {Repository: "payments"},
-					},
-					Timeout: "5m",
+					Dependencies: []string{"api", "worker"},
+					Timeout:      "5m",
 				},
 			},
 		},
@@ -57,19 +51,14 @@ func TestPlan_ResolveNeeds(t *testing.T) {
 				{"name": "worker", "repository": "payments", "action": Build},
 				{"name": "web", "repository": "payments", "action": Build,
 					"needs": map[string]any{
-						"dependencies": map[string]any{
-							"api":    map[string]any{"repository": "payments"},
-							"worker": map[string]any{"repository": "payments"},
-						},
-						"timeout": "5m",
+						"dependencies": []string{"api", "worker"},
+						"timeout":      "5m",
 					}},
 			},
 			want: map[string]*Needs{
 				"web": {
-					Dependencies: map[string]Dependency{
-						"worker": {Repository: "payments"},
-					},
-					Timeout: "5m",
+					Dependencies: []string{"worker"},
+					Timeout:      "5m",
 				},
 			},
 		},
@@ -82,9 +71,7 @@ func TestPlan_ResolveNeeds(t *testing.T) {
 			},
 			want: map[string]*Needs{
 				"web": {
-					Dependencies: map[string]Dependency{
-						"api": {},
-					},
+					Dependencies: []string{"api"},
 				},
 			},
 		},
@@ -95,16 +82,13 @@ func TestPlan_ResolveNeeds(t *testing.T) {
 				{"name": "worker", "repository": "payments", "action": Unchanged},
 				{"name": "web", "repository": "payments", "action": Build,
 					"needs": map[string]any{
-						"dependencies": map[string]any{
-							"api":    map[string]any{"repository": "payments"},
-							"worker": map[string]any{"repository": "payments"},
-						},
-						"timeout": "5m",
+						"dependencies": []string{"api", "worker"},
+						"timeout":      "5m",
 					}},
 			},
 			want: map[string]*Needs{
 				"web": {
-					Dependencies: map[string]Dependency{},
+					Dependencies: []string{},
 					Timeout:      "5m",
 				},
 			},
@@ -118,9 +102,7 @@ func TestPlan_ResolveNeeds(t *testing.T) {
 			},
 			want: map[string]*Needs{
 				"web": {
-					Dependencies: map[string]Dependency{
-						"api": {},
-					},
+					Dependencies: []string{"api"},
 				},
 			},
 		},
@@ -134,7 +116,7 @@ func TestPlan_ResolveNeeds(t *testing.T) {
 			},
 			want: map[string]*Needs{
 				"web": {
-					Dependencies: map[string]Dependency{},
+					Dependencies: []string{},
 				},
 			},
 		},
@@ -162,9 +144,9 @@ func TestPlan_ResolveNeeds(t *testing.T) {
 					continue
 				}
 
-				got, err := e.Needs()
-				if err != nil {
-					t.Fatalf("%s: Needs(): %v", e.Name(), err)
+				got, errs := e.Needs()
+				if len(errs) > 0 {
+					t.Fatalf("%s: Needs(): %v", e.Name(), errs)
 				}
 				if !reflect.DeepEqual(got, want) {
 					t.Errorf("%s: needs = %+v, want %+v", e.Name(), got, want)

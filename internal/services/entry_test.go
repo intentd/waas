@@ -144,36 +144,27 @@ func TestEntryNeeds(t *testing.T) {
 			name:  "shorthand",
 			entry: Entry{"needs": []any{"api", "worker"}},
 			want: &Needs{
-				Dependencies: map[string]Dependency{
-					"api":    {},
-					"worker": {},
-				},
+				Dependencies: []string{"api", "worker"},
 			},
 		},
 		{
 			name: "full",
 			entry: Entry{"needs": map[string]any{
-				"dependencies": map[string]any{
-					"api":    map[string]any{"repository": "payments"},
-					"worker": map[string]any{"repository": "payments"},
-				},
-				"timeout": "5m",
+				"dependencies": []string{"api", "worker"},
+				"timeout":      "5m",
 			}},
 			want: &Needs{
-				Dependencies: map[string]Dependency{
-					"api":    {Repository: "payments"},
-					"worker": {Repository: "payments"},
-				},
-				Timeout: "5m",
+				Dependencies: []string{"api", "worker"},
+				Timeout:      "5m",
 			},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := tt.entry.Needs()
-			if err != nil {
-				t.Fatal(err)
+			got, errs := tt.entry.Needs()
+			if len(errs) > 0 {
+				t.Fatal(errs)
 			}
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("Needs() = %+v, want %+v", got, tt.want)
@@ -186,22 +177,18 @@ func TestEntry_SetNeeds(t *testing.T) {
 	e := Entry{"name": "web"}
 
 	e.SetNeeds(&Needs{
-		Dependencies: map[string]Dependency{
-			"api": {Repository: "payments"},
-		},
-		Timeout: "5m",
+		Dependencies: []string{"api", "worker"},
+		Timeout:      "5m",
 	})
 
-	got, err := e.Needs()
-	if err != nil {
-		t.Fatal(err)
+	got, errs := e.Needs()
+	if len(errs) > 0 {
+		t.Fatal(errs)
 	}
 
 	want := &Needs{
-		Dependencies: map[string]Dependency{
-			"api": {Repository: "payments"},
-		},
-		Timeout: "5m",
+		Dependencies: []string{"api", "worker"},
+		Timeout:      "5m",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Needs() = %+v, want %+v", got, want)

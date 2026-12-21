@@ -21,7 +21,7 @@ func (n *Needs) HasDeps() bool {
 	return n != nil && len(n.Dependencies) > 0
 }
 
-// Dependency is a resolved delivery dependency: its values target and
+// Dependency is a resolved delivery dependency: its GitOps target and
 // the image tag expected in GitOps for this run.
 type Dependency struct {
 	Service string
@@ -44,13 +44,13 @@ func (r Request) ResolveNeeds(e services.Entry, p *services.Plan, run string) (*
 
 	resolved := &Needs{Timeout: needs.Timeout}
 
-	for name, dependency := range needs.Dependencies {
-		resolvedDependency, err := r.resolveDependency(p, e, name, dependency, run)
+	for _, name := range needs.Dependencies {
+		dependency, err := r.resolveDependency(p, e, name, run)
 		if err != nil {
 			return nil, err
 		}
 
-		resolved.Dependencies = append(resolved.Dependencies, resolvedDependency)
+		resolved.Dependencies = append(resolved.Dependencies, dependency)
 	}
 
 	return resolved, nil
@@ -58,11 +58,8 @@ func (r Request) ResolveNeeds(e services.Entry, p *services.Plan, run string) (*
 
 // resolveDependency finds a dependency in the plan and resolves the image tag
 // it is expected to deliver.
-func (r Request) resolveDependency(p *services.Plan, e services.Entry, name string, dependency services.Dependency, run string) (Dependency, error) {
-	repository := dependency.Repository
-	if repository == "" {
-		repository = e.Repository()
-	}
+func (r Request) resolveDependency(p *services.Plan, e services.Entry, name, run string) (Dependency, error) {
+	repository := e.Repository()
 
 	entry, ok := p.Services.Find(repository, name)
 	if !ok {
@@ -100,7 +97,7 @@ const (
 )
 
 // waitForNeeds waits until every dependency has its expected image tag in GitOps.
-// The timeout covers both waiting for dependencies.
+// The timeout covers the entire waiting operation.
 func waitForNeeds(ctx context.Context, r Request, d Deps) error {
 	if !r.Needs.HasDeps() {
 		return nil

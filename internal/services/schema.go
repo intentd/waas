@@ -1,8 +1,6 @@
 package services
 
 import (
-	"fmt"
-
 	"gopkg.in/yaml.v3"
 
 	"github.com/intentd/waas/internal/strict"
@@ -168,47 +166,10 @@ func (p *promoteSchema) UnmarshalYAML(n *yaml.Node) error {
 }
 
 type needsSchema struct {
-	Dependencies *dependenciesSchema `yaml:"dependencies"`
-	Timeout      string              `yaml:"timeout,omitempty"`
+	Dependencies []string `yaml:"dependencies"`
+	Timeout      string   `yaml:"timeout,omitempty"`
 
 	shorthand []string
-}
-
-type dependenciesSchema struct {
-	Names  []string
-	Values map[string]dependencySchema
-}
-
-type dependencySchema struct {
-	Repository string `yaml:"repository,omitempty"`
-}
-
-// UnmarshalYAML takes a list of dependency names, or a map of dependency
-// names to their configuration.
-func (d *dependenciesSchema) UnmarshalYAML(node *yaml.Node) error {
-	switch node.Kind {
-	case yaml.SequenceNode:
-		return node.Decode(&d.Names)
-
-	case yaml.MappingNode:
-		d.Values = make(map[string]dependencySchema, len(node.Content)/2)
-
-		for i := 0; i+1 < len(node.Content); i += 2 {
-			name := node.Content[i].Value
-
-			var dependency dependencySchema
-			if err := strict.Node(node.Content[i+1], &dependency); err != nil {
-				return fmt.Errorf("dependency %q: %w", name, err)
-			}
-
-			d.Values[name] = dependency
-		}
-
-		return nil
-
-	default:
-		return fmt.Errorf("needs.dependencies must be a list or an object")
-	}
 }
 
 // UnmarshalYAML takes a list of dependency names, or the full object.

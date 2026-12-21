@@ -75,11 +75,7 @@ services:
   - name: web
     repository: payments
     needs:
-      dependencies:
-        api:
-          repository: payments
-        worker:
-          repository: payments
+      dependencies: [api, worker]
       timeout: 5m
 `
 	f, err := Parse("s.yaml", []byte(doc))
@@ -88,16 +84,13 @@ services:
 	}
 
 	got, errs := f.Services[2].Needs()
-	if errs != nil {
-		t.Fatal(err)
+	if len(errs) > 0 {
+		t.Fatal(errs)
 	}
 
 	want := &Needs{
-		Dependencies: map[string]Dependency{
-			"api":    {Repository: "payments"},
-			"worker": {Repository: "payments"},
-		},
-		Timeout: "5m",
+		Dependencies: []string{"api", "worker"},
+		Timeout:      "5m",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("needs = %+v, want %+v", got, want)
@@ -111,10 +104,7 @@ services:
   - name: web
     repository: payments
     needs:
-      dependencies:
-        api:
-          repository: payments
-          branch: main
+      dependencies: [api]
       timeout: 5m
       retries: 3
 `
@@ -125,8 +115,7 @@ services:
 	}
 
 	want := []string{
-		`line 10: unknown field "branch"`,
-		`line 12: unknown field "retries"`,
+		`line 9: unknown field "retries"`,
 	}
 	if !reflect.DeepEqual(inv.Problems, want) {
 		t.Errorf("problems:\n got %q\nwant %q", inv.Problems, want)

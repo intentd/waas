@@ -83,34 +83,6 @@ services:
 	}
 }
 
-func TestParse_NeedsDependencyRepository(t *testing.T) {
-	_, err := Parse("s.yaml", []byte(`
-repositories:
-  payments: {}
-  platform: {}
-services:
-  - { name: api, repository: payments }
-  - { name: web, repository: payments, needs: { dependencies: { api: { repository: payments } } } }
-`))
-	if err != nil {
-		t.Fatalf("explicit same repository: %v", err)
-	}
-
-	_, err = Parse("s.yaml", []byte(`
-repositories:
-  payments: {}
-  platform: {}
-services:
-  - { name: api, repository: payments }
-  - { name: api, repository: platform }
-  - { name: web, repository: payments, needs: { dependencies: { api: { repository: platform } } } }
-`))
-	if err == nil || !strings.Contains(err.Error(),
-		`cross-repository dependencies are not supported`) {
-		t.Errorf("cross-repository dependency: %v", err)
-	}
-}
-
 func TestParse_NeedsEnvironments(t *testing.T) {
 	_, err := Parse("s.yaml", []byte(`
 metadata:
