@@ -73,7 +73,7 @@ as waas deliver would, and stops: nothing is pushed, signed or written.`,
 		},
 	}
 	fs := cmd.Flags()
-	fs.StringVar(&plan, "plan", "", "the plan file, as waas plan writes it (default: waas.yaml's plan)")
-	fs.StringVar(&service, "service", "", "the service's name in the plan")
+	fs.StringVarP(&plan, "plan", "p", "", "the plan file, as waas plan writes it (default: waas.yaml's plan)")
+	fs.StringVarP(&service, "service", "s", "", "the service's name in the plan")
 	return cmd
 }

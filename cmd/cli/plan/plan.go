@@ -60,7 +60,7 @@ and checks both take pushes before any delivery starts.`,
 			}
 			// The services file: in this repository, or in the GitOps
 			// repository, cloned once for the plan to read too.
-			src := gitopsSource(c, s, o.gitopsDir)
+			src := gitopsSource(c, s, o.gitopsDir, forBuild)
 			from, base, reachable := s.Services.EffectiveServiceFrom(), ".", true
 			switch from {
 			case services.FromRepository:
@@ -86,6 +86,9 @@ and checks both take pushes before any delivery starts.`,
 				return errors.New("plan: a polyrepo (repository.monorepo: false) needs repository.service")
 			}
 			cmdutil.Fill(&r, c)
+			if forBuild {
+				reachable = true
+			}
 			r, err = r.Reach(from, base, s.Services.Dir, reachable)
 			if err != nil {
 				return err
@@ -194,8 +197,12 @@ func request(s *config.Config, byName bool) services.Request {
 		Service: s.Repository.Service, Monorepo: *s.Repository.Monorepo, ByName: byName}
 }
 
-// gitopsSource is the GitOps repository s names, or the checkout dir.
-func gitopsSource(c ci.Context, s *config.Config, dir string) gitops.Source {
+// gitopsSource returns the GitOps repository source or checkout directory.
+func gitopsSource(c ci.Context, s *config.Config, dir string, forBuild bool) gitops.Source {
+	if forBuild && dir == "" {
+		dir = "."
+	}
+
 	g := s.GitOps
 	host, user := ci.GitDefaults(c, g.Host, g.User)
 	return gitops.Source{Dir: dir, Repo: g.Repo, Host: host, Ref: g.Ref, User: user}
