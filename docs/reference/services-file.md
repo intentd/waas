@@ -427,6 +427,18 @@ policy:
 
 An imported service's `FROM` is checked the same way: the image it imports must be allowed. The tag's version is its leading digits: `8.0-alpine` is 8.0, `v1.27.3-bookworm` is 1.27.3. Every `FROM` of the stage built (`build.target`, else the last) and of the stages it reads (`FROM <stage>`, `COPY --from`, `RUN --mount=from=`) is checked, with the build arguments the delivery passes filled in over the `ARG` defaults. An earlier stage and `scratch` aren't images. A tag without a version, or a digest alone, can't meet a `version`.
 
+**`by_digest: true`** requires every base image to be pinned by digest (`nginx:1.27@sha256:…`); the default is `false`. An `allow` entry's own `by_digest` wins for the images it names, the first that sets it. With `by_digest: true`, `allow` may be left out: any image, pinned. A finding says what to write, looked up from the tag; if the lookup fails, it is still a violation. Once an image is pinned, Docker ignores its tag, so a `version` constraint checks only what the tag says.
+
+```yaml
+policy:
+  base_images:
+    on_violation: deny
+    by_digest: true
+    allow:
+      - { image: mcr.microsoft.com/dotnet/aspnet, version: ">= 8.0, < 11" }
+      - { image: gcr.io/distroless/*, by_digest: false }
+```
+
 **`image_scan`** scans the image a delivery builds for known vulnerabilities, with [Trivy](https://trivy.dev), after it's built and before it's pushed: a denial pushes nothing. An imported image is scanned before it's copied. The CI installs Trivy only when the policy has `image_scan` (the GitHub action and the GitLab template do); elsewhere `trivy` must be on `PATH`.
 
 ```yaml

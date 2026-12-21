@@ -142,6 +142,8 @@ type Service struct {
 type BaseImageRule struct {
 	Rule
 	Allow []Allowed `json:"allow"`
+	// ByDigest requires every base image to be pinned by digest.
+	ByDigest bool `json:"by_digest,omitempty"`
 }
 
 // Allowed is an image a Dockerfile may build from: Image, a reference
@@ -150,6 +152,8 @@ type BaseImageRule struct {
 type Allowed struct {
 	Image   string `json:"image"`
 	Version string `json:"version,omitempty"`
+	// ByDigest, set, wins over the rule's for this image.
+	ByDigest *bool `json:"by_digest,omitempty"`
 }
 
 // Exception excuses Service from Rule until the end of Until's day.

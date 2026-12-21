@@ -54,40 +54,10 @@ func VerifierOf(v *services.Verify) sign.Verifier {
 // pulled by digest and tagged so in the local Docker: what a test gives a
 // chart is a repository and a tag, and the tag is the digest's.
 func importImage(ctx context.Context, e services.Entry, r Request, d Deps, file string, doc *gitops.Doc, p gitops.Paths, img gitops.Image, res Result, plan *services.Plan, out io.Writer) (Result, error) {
-	g := r.Import.Given
-	digest := g.Digest
-	if digest == "" {
-		var err error
-		if digest, err = d.Registry.Digest(ctx, g.Image); err != nil {
-			return res, fmt.Errorf("importing %s: %w", g.Image, err)
-		}
-	}
-	src, err := sign.ByDigest(g.Image, digest)
+	src, digest, findings, err := checkImport(ctx, r, d, out)
+	res.Findings = findings
 	if err != nil {
 		return res, err
-	}
-	if v := r.Import.Verifier; v != nil {
-		if err := v.Verify(ctx, src); err != nil {
-			return res, fmt.Errorf("%s not imported: its signature: %w", src, err)
-		}
-		fmt.Fprintln(out, "✅ Verified", src)
-	}
-	if post := tests.Of(r.Tests, services.PostBuild); len(post) > 0 {
-		under := src
-		if g.Tag != "" {
-			under = g.Name + ":" + g.Tag
-			if err := d.Builder.Pull(ctx, src, under, out); err != nil {
-				return res, fmt.Errorf("%s not imported: pulling it for its tests: %w", src, err)
-			}
-		}
-		if err := d.Tests.Run(ctx, post, services.PostBuild, under); err != nil {
-			return res, fmt.Errorf("%s not imported: %w", src, err)
-		}
-	}
-	if r.Scan != nil {
-		if res.Findings, err = scanImage(ctx, r.Scan, src, d, out); err != nil {
-			return res, fmt.Errorf("%s not imported: %w", src, err)
-		}
 	}
 	if err := d.Registry.Copy(ctx, src, img.Ref()); err != nil {
 		return res, fmt.Errorf("importing %s: %w", src, err)
@@ -108,4 +78,45 @@ func importImage(ctx context.Context, e services.Entry, r Request, d Deps, file 
 	res.Image, res.Shown = img, img.Shown(p)
 	res.Outcome = Imported
 	return res, land(ctx, e, r, d, file, doc, p, img, &res, plan)
+}
+
+// checkImport is everything an import must pass before it is copied: its
+// signature, its post_build tests and the scan. src is the image by digest.
+func checkImport(ctx context.Context, r Request, d Deps, out io.Writer) (src, digest string, findings policy.Findings, err error) {
+	g := r.Import.Given
+	digest = g.Digest
+	if digest == "" {
+		var err error
+		if digest, err = d.Registry.Digest(ctx, g.Image); err != nil {
+			return src, digest, findings, fmt.Errorf("importing %s: %w", g.Image, err)
+		}
+	}
+	src, err = sign.ByDigest(g.Image, digest)
+	if err != nil {
+		return src, digest, findings, err
+	}
+	if v := r.Import.Verifier; v != nil {
+		if err := v.Verify(ctx, src); err != nil {
+			return src, digest, findings, fmt.Errorf("%s not imported: its signature: %w", src, err)
+		}
+		fmt.Fprintln(out, "✅ Verified", src)
+	}
+	if post := tests.Of(r.Tests, services.PostBuild); len(post) > 0 {
+		under := src
+		if g.Tag != "" {
+			under = g.Name + ":" + g.Tag
+			if err := d.Builder.Pull(ctx, src, under, out); err != nil {
+				return src, digest, findings, fmt.Errorf("%s not imported: pulling it for its tests: %w", src, err)
+			}
+		}
+		if err := d.Tests.Run(ctx, post, services.PostBuild, under); err != nil {
+			return src, digest, findings, fmt.Errorf("%s not imported: %w", src, err)
+		}
+	}
+	if r.Scan != nil {
+		if findings, err = scanImage(ctx, r.Scan, src, d, out); err != nil {
+			return src, digest, findings, fmt.Errorf("%s not imported: %w", src, err)
+		}
+	}
+	return src, digest, findings, nil
 }

@@ -355,33 +355,14 @@ func Run(ctx context.Context, e services.Entry, r Request, d Deps, plan *service
 	if r.Import != nil {
 		return importImage(ctx, e, r, d, file, doc, p, img, res, plan, out)
 	}
-	if pre := tests.Of(r.Tests, services.PreBuild); len(pre) > 0 {
-		if err := d.Tests.Run(ctx, pre, services.PreBuild, ""); err != nil {
-			return res, err
-		}
-	}
-	if err := d.Builder.Project(ctx, r.Project, out); err != nil {
-		return res, err
-	}
-
 	im := r.Image
 	im.Ref = img.Ref()
-	post := tests.Of(r.Tests, services.PostBuild)
-	im.Load = len(post) > 0 || r.Scan != nil
-	if err := d.Builder.Image(ctx, im, out); err != nil {
+	// Tests and the scan need the image local before it is pushed.
+	im.Load = len(tests.Of(r.Tests, services.PostBuild)) > 0 || r.Scan != nil
+	if res.Findings, err = buildImage(ctx, r, d, im, out); err != nil {
 		return res, err
 	}
 	if im.Load {
-		if len(post) > 0 {
-			if err := d.Tests.Run(ctx, post, services.PostBuild, im.Ref); err != nil {
-				return res, fmt.Errorf("%s not pushed: %w", im.Ref, err)
-			}
-		}
-		if r.Scan != nil {
-			if res.Findings, err = scanImage(ctx, r.Scan, im.Ref, d, out); err != nil {
-				return res, fmt.Errorf("%s not pushed: %w", im.Ref, err)
-			}
-		}
 		if err := d.Builder.Push(ctx, im, out); err != nil {
 			return res, err
 		}

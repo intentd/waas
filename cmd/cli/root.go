@@ -44,6 +44,7 @@ func Command() *cobra.Command {
 		versionCmd(),
 		plan.Command(getCI),
 		deliver.Command(getCI),
+		deliver.BuildCommand(getCI),
 		notify.Command(getCI),
 	)
 	return cmd

@@ -68,6 +68,19 @@ waas deliver --plan plan.json --service NAME [--result FILE]
 
 It outputs `outcome` (`unchanged`, `promoted`, `built` or `imported`) and `status`, among [others](outputs.md#waas-deliver). `waas.yaml`'s `dashboards` say where a delivery can be seen, and its summary links them: the GitOps controller's view of the app, and where deliveries are recorded ([Dashboards](waas-file.md#dashboards)). A record that fails never fails the delivery.
 
+## `waas build`
+
+Runs one service's `pre_build` tests, build, `post_build` tests and image scan, as `deliver` would, and publishes nothing: no push, signature or GitOps write. An imported image is verified, tested and scanned where it is.
+
+On a pull request, plan against its target branch:
+
+```console
+waas plan --build --branch main -o plan.json
+waas build --plan plan.json --service api
+```
+
+`plan --build` reads the services file only: every service of that environment is listed, `deliver_on` isn't asked, and `blackout` and `delivery_window` don't apply. `deliver` refuses such a plan. A pull request's build runs its code, so give that job no registry write, signing or GitOps write credentials.
+
 ## `waas notify`
 
 ```console

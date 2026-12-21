@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/intentd/waas/internal/policy"
+	"github.com/intentd/waas/internal/registry"
 	"github.com/intentd/waas/internal/scan"
 	"github.com/intentd/waas/internal/services"
 )
@@ -61,7 +62,7 @@ func Subject(p *services.Plan, e services.Entry, root string) policy.Subject {
 	d := policy.Dockerfile{Path: path, Target: e.Build().Target, Args: e.Build().Args}
 	d.Content, d.Err = os.ReadFile(filepath.Join(root, path))
 	return policy.Subject{Service: e.Name(), Environment: p.Name, Dockerfile: d,
-		Signed: p.Signing != nil, SBOM: p.Signing.AttestsSBOM()}
+		Signed: p.Signing != nil, SBOM: p.Signing.AttestsSBOM(), Digest: baseDigest}
 }
 
 // Recheck checks e, a service of p, again, as a delivery from the plan is
@@ -131,4 +132,11 @@ func ignoreFile(rel, dir string) (path string, done func(), err error) {
 	}
 	f.Close()
 	return f.Name(), func() { os.Remove(f.Name()) }, nil
+}
+
+// baseDigest looks a base image's digest up, only for a by_digest finding.
+func baseDigest(ref string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	return registry.Remote{}.Digest(ctx, ref)
 }
