@@ -63,3 +63,61 @@ services:
 		t.Errorf("extra = %#v, want team web, tier 2 and owner", got)
 	}
 }
+
+func TestParse_NeedsSchema(t *testing.T) {
+	doc := `repositories:
+  payments: {}
+services:
+  - repository: payments
+    name: api
+  - repository: payments
+    name: worker
+  - name: web
+    repository: payments
+    needs:
+      dependencies: [api, worker]
+      timeout: 5m
+`
+	f, err := Parse("s.yaml", []byte(doc))
+	if err != nil {
+		t.Fatalf("valid needs schema: %v", err)
+	}
+
+	got, errs := f.Services[2].Needs()
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+
+	want := &Needs{
+		Dependencies: []string{"api", "worker"},
+		Timeout:      "5m",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("needs = %+v, want %+v", got, want)
+	}
+}
+
+func TestParse_NeedsRefusesUnknownFields(t *testing.T) {
+	doc := `repositories:
+  payments: {}
+services:
+  - name: web
+    repository: payments
+    needs:
+      dependencies: [api]
+      timeout: 5m
+      retries: 3
+`
+	_, err := Parse("s.yaml", []byte(doc))
+	inv, ok := err.(*Invalid)
+	if !ok {
+		t.Fatalf("err = %v, want *Invalid", err)
+	}
+
+	want := []string{
+		`line 9: unknown field "retries"`,
+	}
+	if !reflect.DeepEqual(inv.Problems, want) {
+		t.Errorf("problems:\n got %q\nwant %q", inv.Problems, want)
+	}
+}

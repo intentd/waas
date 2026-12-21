@@ -33,11 +33,11 @@ type Dockerfile struct {
 
 // Check is every finding of s's delivery under p, at now: none when p is
 // nil, or each rule is off or s excused from it.
-func (p *Policy) Check(s Subject, now time.Time) []Finding {
+func (p *Policy) Check(s Subject, now time.Time) Findings {
 	if p == nil {
 		return nil
 	}
-	var out []Finding
+	var out Findings
 	if r := p.BaseImages; r != nil {
 		out = append(out, p.rule(BaseImages, r.Rule, s, now, func() []string {
 			return r.check(s.Dockerfile)
@@ -48,17 +48,7 @@ func (p *Policy) Check(s Subject, now time.Time) []Finding {
 			return r.check(s)
 		})...)
 	}
-	if r := p.Blackout; r != nil {
-		out = append(out, p.rule(Blackout, r.Rule, s, now, func() []string {
-			return r.check(now)
-		})...)
-	}
-	if r := p.DeliveryWindow; r != nil {
-		out = append(out, p.rule(DeliveryWindow, r.Rule, s, now, func() []string {
-			return r.check(now)
-		})...)
-	}
-	return out
+	return append(out, p.CheckTime(s, now)...)
 }
 
 // check is what of s's signing r requires and s doesn't do.
@@ -74,7 +64,7 @@ func (r *SigningRule) check(s Subject) []string {
 
 // rule is the findings of one rule: violations finds them, unless the rule
 // is off for s in its environment or s is excused.
-func (p *Policy) rule(name string, r Rule, s Subject, now time.Time, violations func() []string) []Finding {
+func (p *Policy) rule(name string, r Rule, s Subject, now time.Time, violations func() []string) Findings {
 	on := p.onViolation(r, s.Service, s.Environment)
 	if on == Off {
 		return nil
@@ -83,7 +73,7 @@ func (p *Policy) rule(name string, r Rule, s Subject, now time.Time, violations 
 	if excused {
 		return nil
 	}
-	var out []Finding
+	var out Findings
 	for _, v := range violations() {
 		if ended != "" {
 			v += " (its exception ended " + ended + ")"

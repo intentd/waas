@@ -3,6 +3,7 @@ package services
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/intentd/waas/internal/policy"
 )
@@ -25,10 +26,18 @@ func (e Entry) Text(key string) string { return e.fields().Text(key) }
 // fields reads the entry's fields, checked when the file was read.
 func (e Entry) fields() object { return fields("service", e) }
 
+// Monorepo reports whether the repository is configured as a monorepo.
+// An omitted setting defaults to true.
+func (e Entry) Monorepo() bool {
+	v, ok := e["monorepo"].(bool)
+	return !ok || v
+}
+
 // What a plan adds to each entry.
 const (
 	fieldDeliveryName = "delivery_name"
 	fieldPromotion    = "promotion"
+	fieldNeeds        = "needs"
 	fieldGitOps       = "gitops"
 	fieldProposal     = "proposal"
 	fieldAction       = "action"
@@ -41,7 +50,7 @@ const (
 )
 
 // planFields are the fields a plan adds to an entry.
-var planFields = []string{fieldDeliveryName, fieldPromotion, fieldGitOps, fieldProposal, fieldAction,
+var planFields = []string{fieldDeliveryName, fieldPromotion, fieldNeeds, fieldGitOps, fieldProposal, fieldAction,
 	fieldCurrent, fieldNext, fieldReason, fieldWaiting, fieldPreflight, fieldPolicy}
 
 // DeliveryName is the service's values key and image name in the plan's
@@ -80,6 +89,121 @@ func (e Entry) PromotesFrom() (*PromotionSource, error) {
 
 // promotes says the plan promotes the service from somewhere.
 func (e Entry) promotes() bool { return e[fieldPromotion] != nil }
+
+// Needs describes the services that must be delivered before this
+// service can be delivered.
+type Needs struct {
+	Dependencies []string `json:"dependencies"`
+	Timeout      string   `json:"timeout,omitempty"`
+}
+
+// HasNeeds reports whether the service has delivery dependencies.
+func (e Entry) HasNeeds() bool {
+	needs, _ := e.Needs()
+	return needs != nil && len(needs.Dependencies) > 0
+}
+
+// HasDeps reports whether any delivery dependencies remain.
+func (n *Needs) HasDeps() bool {
+	return n != nil && len(n.Dependencies) > 0
+}
+
+// Needs is the services this entry needs delivered before its own delivery.
+func (e Entry) Needs() (*Needs, []error) {
+	v, ok := e[fieldNeeds]
+	if !ok || v == nil {
+		return nil, nil
+	}
+
+	needs := &Needs{
+		Dependencies: []string{},
+	}
+	var errs []error
+
+	add := func(dependencies []any, field string) {
+		for i, dependency := range dependencies {
+			name, ok := dependency.(string)
+			if !ok {
+				errs = append(errs, fmt.Errorf("%s[%d] must be a string", field, i))
+				continue
+			}
+			if err := addDependency(&needs.Dependencies, name); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+
+	addStrings := func(dependencies []string) {
+		for _, name := range dependencies {
+			if err := addDependency(&needs.Dependencies, name); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+
+	switch v := v.(type) {
+	case []any:
+		// Shorthand: needs: [api, worker]
+		add(v, "needs")
+
+	case []string:
+		// Shorthand stored in an in-memory plan entry.
+		addStrings(v)
+
+	case map[string]any:
+		// Full form: needs: { dependencies: [api, worker], timeout: 5m }
+		if raw, ok := v["dependencies"]; ok && raw != nil {
+			switch dependencies := raw.(type) {
+			case []any:
+				add(dependencies, "needs.dependencies")
+
+			case []string:
+				addStrings(dependencies)
+
+			default:
+				errs = append(errs, fmt.Errorf("needs.dependencies must be a list"))
+			}
+		}
+
+		if timeout, ok := v["timeout"].(string); ok {
+			needs.Timeout = timeout
+		}
+
+	default:
+		errs = append(errs, fmt.Errorf("needs must be a list or an object"))
+		return nil, errs
+	}
+
+	return needs, errs
+}
+
+func addDependency(dependencies *[]string, name string) error {
+	for _, existing := range *dependencies {
+		if existing == name {
+			return fmt.Errorf("duplicate dependency %q", name)
+		}
+	}
+
+	*dependencies = append(*dependencies, name)
+	return nil
+}
+
+// SetNeeds sets the effective delivery dependencies for this plan entry.
+func (e Entry) SetNeeds(needs *Needs) {
+	if needs == nil {
+		delete(e, fieldNeeds)
+		return
+	}
+
+	value := map[string]any{
+		"dependencies": slices.Clone(needs.Dependencies),
+	}
+	if needs.Timeout != "" {
+		value["timeout"] = needs.Timeout
+	}
+
+	e[fieldNeeds] = value
+}
 
 // Change is what an online plan found a service will do.
 type Change struct {

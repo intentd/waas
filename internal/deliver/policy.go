@@ -22,17 +22,35 @@ const DefaultDockerfile = "Dockerfile"
 // CheckPolicy checks each service of p that changes (Work) against p's
 // policy, its Dockerfile read under root, the repository's checkout, on
 // today. Each service carries its findings; all of them are returned.
-func CheckPolicy(p *services.Plan, root string, today time.Time) []policy.Finding {
+func CheckPolicy(p *services.Plan, root string, today time.Time) policy.Findings {
 	if p.Policy == nil {
 		return nil
 	}
-	var all []policy.Finding
+	var all policy.Findings
 	for _, e := range p.Work() {
 		fs := p.Policy.Check(Subject(p, e, root), today)
 		e.SetFindings(fs)
 		all = append(all, fs...)
 	}
 	return all
+}
+
+// RecheckTime checks the clock's rules again for e, just before its write:
+// an error naming each denial.
+func RecheckTime(p *services.Plan, e services.Entry, now time.Time) error {
+	if p.Policy == nil {
+		return nil
+	}
+	var denied []string
+	for _, f := range p.Policy.CheckTime(policy.Subject{Service: e.Name(), Environment: p.Name}, now) {
+		if f.OnViolation == policy.Deny {
+			denied = append(denied, f.Message)
+		}
+	}
+	if len(denied) == 0 {
+		return nil
+	}
+	return fmt.Errorf("the policy denies %s:\n  - %s", e.Name(), strings.Join(denied, "\n  - "))
 }
 
 // Subject is entry e's delivery in plan p, as the policy checks it: its
@@ -68,7 +86,7 @@ func Recheck(p *services.Plan, e services.Entry, root string, today time.Time) e
 // scanImage scans image as s says: its ignore file read from the GitOps
 // checkout, else an empty one, so the service repository's .trivyignore is
 // never read. The findings, and an error when they deny.
-func scanImage(ctx context.Context, s *policy.Scan, image string, d Deps, out io.Writer) ([]policy.Finding, error) {
+func scanImage(ctx context.Context, s *policy.Scan, image string, d Deps, out io.Writer) (policy.Findings, error) {
 	if d.Scanner == nil {
 		return nil, errors.New("the policy scans images, and no scanner is set")
 	}
@@ -86,7 +104,7 @@ func scanImage(ctx context.Context, s *policy.Scan, image string, d Deps, out io
 		fmt.Fprintf(out, "✅ Scanned %s: no known %s vulnerabilities\n", image, strings.Join(s.Severity, ", "))
 		return nil, nil
 	}
-	if policy.Denied(fs) {
+	if fs.Denied() {
 		return fs, fmt.Errorf("the policy denies it: %s", fs[0].Message)
 	}
 	fmt.Fprintln(out, "⚠️", fs[0].Message)

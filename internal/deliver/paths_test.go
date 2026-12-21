@@ -32,7 +32,7 @@ func TestRun_Paths(t *testing.T) {
 			} else {
 				tc.set(&r, f)
 			}
-			res, err := Run(ctx, r, d)
+			res, err := Run(ctx, nil, r, d, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -75,7 +75,7 @@ func TestRun_PathsOtherRegistry(t *testing.T) {
 		if err := os.WriteFile(file, []byte("services:\n  api-production:\n    image: "+held+"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if res, err := Run(context.Background(), r, d); err != nil || res.Outcome != want {
+		if res, err := Run(context.Background(), nil, r, d, nil); err != nil || res.Outcome != want {
 			t.Errorf("%s: %v, %+v", held, err, res)
 		}
 	}
@@ -87,7 +87,7 @@ func TestRun_PathsPromote(t *testing.T) {
 	r.Paths = []string{"api"}
 	r.Promote = &Source{Service: "api-staging", Environment: "staging", Repository: reg + "/api-staging"}
 	r.Promote.Target, _ = gitops.DefaultTarget("api-staging", "staging")
-	res, err := Run(context.Background(), r, d)
+	res, err := Run(context.Background(), nil, r, d, nil)
 	if err != nil || res.Outcome != Promoted {
 		t.Fatalf("%v, %+v", err, res)
 	}
@@ -110,7 +110,7 @@ func TestPreview_Paths(t *testing.T) {
 		t.Errorf("got %+v", c)
 	}
 	r.Planned = &c.Change
-	res, err := Run(ctx, r, d)
+	res, err := Run(ctx, nil, r, d, nil)
 	if err != nil || res.Outcome != Unchanged || len(f.log) != 0 {
 		t.Errorf("as planned: %v, %+v, did %v", err, res, f.log)
 	}

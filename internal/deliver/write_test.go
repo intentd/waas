@@ -25,7 +25,7 @@ func TestRun_NoWriteBuilds(t *testing.T) {
 	r, d, f := setup(t, "x")
 	r, d = unwrittenRun(r, d)
 	d.Signer = signer{f}
-	res, err := Run(context.Background(), r, d)
+	res, err := Run(context.Background(), nil, r, d, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestRun_NoWriteImports(t *testing.T) {
 	r, d, f := setup(t, "x")
 	r, d = unwrittenRun(r, d)
 	importing(&r, f)
-	res, err := Run(context.Background(), r, d)
+	res, err := Run(context.Background(), nil, r, d, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestRun_NoWriteImports(t *testing.T) {
 		t.Errorf("result %+v, did %v", res, f.log)
 	}
 	f.log = nil
-	res, err = Run(context.Background(), r, d)
+	res, err = Run(context.Background(), nil, r, d, nil)
 	if err != nil || res.Outcome != Unchanged || res.How != "unchanged, the registry holds it already" || len(f.log) != 0 {
 		t.Errorf("re-run: %v, %+v, did %v", err, res, f.log)
 	}
@@ -75,13 +75,13 @@ func TestRun_NoWriteUnsigned(t *testing.T) {
 	f.images[reg+"/api-production:26.1.2"] = digest
 	d.Signer, d.Verifier = signer{f}, signer{f}
 	f.verifyErr = errors.New("no signature")
-	res, err := Run(context.Background(), r, d)
+	res, err := Run(context.Background(), nil, r, d, nil)
 	if err != nil || res.Outcome != Imported || !strings.Contains(strings.Join(f.log, "\n"), "sign "+reg+"/api-production@"+digest) {
 		t.Errorf("%v, %+v, did %v", err, res, f.log)
 	}
 	f.log, f.verifyErr = nil, nil
 	f.images[reg+"/api-production:26.1.2"] = digest // the fake's copy knows no digest
-	if res, err := Run(context.Background(), r, d); err != nil || res.Outcome != Unchanged {
+	if res, err := Run(context.Background(), nil, r, d, nil); err != nil || res.Outcome != Unchanged {
 		t.Errorf("signed: %v, %+v, did %v", err, res, f.log)
 	}
 }
@@ -90,7 +90,7 @@ func TestRun_NoWriteRefusesPromotion(t *testing.T) {
 	r, d, _ := setup(t, "x")
 	r, d = unwrittenRun(r, d)
 	r.Promote = &Source{Service: "api-staging", Environment: "staging"}
-	if _, err := Run(context.Background(), r, d); err == nil || !strings.Contains(err.Error(), "promotes from nowhere") {
+	if _, err := Run(context.Background(), nil, r, d, nil); err == nil || !strings.Contains(err.Error(), "promotes from nowhere") {
 		t.Errorf("err: %v", err)
 	}
 	if _, err := Preview(context.Background(), r, d); err == nil {

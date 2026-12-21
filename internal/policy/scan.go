@@ -86,7 +86,7 @@ type Vulnerability struct {
 // Findings is the scan's finding for image: none when the scan found
 // nothing, else one counting them by severity and carrying them, the most
 // severe first.
-func (s *Scan) Findings(image string, vs []Vulnerability) []Finding {
+func (s *Scan) Findings(image string, vs []Vulnerability) Findings {
 	if len(vs) == 0 {
 		return nil
 	}
@@ -108,7 +108,7 @@ func (s *Scan) Findings(image string, vs []Vulnerability) []Finding {
 	if s.ended != "" {
 		msg += " (its exception ended " + s.ended + ")"
 	}
-	return []Finding{{Rule: ImageScan, OnViolation: s.OnViolation, Message: msg, Vulnerabilities: vs}}
+	return Findings{{Rule: ImageScan, OnViolation: s.OnViolation, Message: msg, Vulnerabilities: vs}}
 }
 
 func plural(n int, one, many string) string {

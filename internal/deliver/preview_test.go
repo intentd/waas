@@ -145,7 +145,7 @@ func TestRun_Preflighted(t *testing.T) {
 	r, d, f := setup(t, "build-5-sha-bbbbbbb")
 	f.checkPush = errors.New("would fail")
 	r.Preflighted = true
-	if _, err := Run(context.Background(), r, d); err != nil {
+	if _, err := Run(context.Background(), nil, r, d, nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.checked) != 0 {
@@ -153,7 +153,7 @@ func TestRun_Preflighted(t *testing.T) {
 	}
 	r, d, f = setup(t, "build-5-sha-bbbbbbb")
 	f.checkPush = errors.New("would fail")
-	if _, err := Run(context.Background(), r, d); err == nil || !strings.Contains(err.Error(), "preflight") {
+	if _, err := Run(context.Background(), nil, r, d, nil); err == nil || !strings.Contains(err.Error(), "preflight") {
 		t.Errorf("unchecked: %v", err)
 	}
 }
@@ -164,14 +164,14 @@ func TestRun_Planned(t *testing.T) {
 	ctx := context.Background()
 	r, d, f := setup(t, "build-5-sha-bbbbbbb")
 	r.Planned = &services.Change{Action: services.Build, Current: "build-1-sha-aaaaaaa", Next: tag}
-	res, err := Run(ctx, r, d)
+	res, err := Run(ctx, nil, r, d, nil)
 	if err != nil || res.Outcome != Built {
 		t.Fatalf("as planned: %+v %v", res, err)
 	}
 
 	r, d, f = setup(t, "build-5-sha-bbbbbbb")
 	r.Planned = &services.Change{Action: services.Build, Current: "build-0-sha-0000000", Next: tag}
-	_, err = Run(ctx, r, d)
+	_, err = Run(ctx, nil, r, d, nil)
 	if err == nil || !strings.Contains(err.Error(), "the plan is stale for api-production: it planned build: build-0-sha-0000000 → "+tag+
 		", and now it would build: build-1-sha-aaaaaaa → "+tag+": plan again") {
 		t.Errorf("stale: %v", err)
@@ -185,7 +185,7 @@ func TestRun_Planned(t *testing.T) {
 	r.Promote = &Source{Service: "api-staging", Environment: "staging", Repository: reg + "/api-staging"}
 	r.Promote.Target, _ = gitops.DefaultTarget("api-staging", "staging")
 	r.Planned = &services.Change{Action: services.Promote, Current: "build-1-sha-aaaaaaa", Next: "build-5-sha-bbbbbbb"}
-	if _, err := Run(ctx, r, d); err == nil || !strings.Contains(err.Error(), "stale") {
+	if _, err := Run(ctx, nil, r, d, nil); err == nil || !strings.Contains(err.Error(), "stale") {
 		t.Errorf("stale promotion: %v", err)
 	}
 }

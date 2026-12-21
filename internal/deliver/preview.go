@@ -96,6 +96,15 @@ func Tag(run, commit string) (string, error) {
 	return "build-" + run + "-sha-" + commit[:7], nil
 }
 
+// tagFor returns the image tag for this request, using the given CI run
+// and commit when no tag has already been specified.
+func (r Request) TagFor(run string) (string, error) {
+	if r.Tag != "" {
+		return r.Tag, nil
+	}
+	return Tag(run, r.Commit)
+}
+
 // Online is what an online plan reaches to decide and check its services.
 type Online struct {
 	// Registry is where images go, registry/path: a service's image is
@@ -157,6 +166,7 @@ func PlanOnline(ctx context.Context, p *services.Plan, o Online) error {
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("plan: %w", err)
 	}
+	p.ResolveNeeds()
 	for _, e := range changing {
 		e.SetPreflighted()
 	}

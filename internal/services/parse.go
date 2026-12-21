@@ -119,6 +119,7 @@ func Parse(path string, raw []byte) (*File, error) {
 	}
 	f.Policy = parsePolicy(root, envs, f.ServiceNames())
 	checkPromotions(f, root)
+	checkNeeds(f, root)
 	checkImports(f, root)
 	checkWrites(f, root)
 	checkBranches(f, inv.add)

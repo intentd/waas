@@ -58,6 +58,12 @@ func request(c ci.Context, p *services.Plan, e services.Entry, name string, s *c
 	if r.Service == "" {
 		return r, fmt.Errorf("deliver: %s has no delivery_name in the plan", name)
 	}
+	needs, needsErr := r.ResolveNeeds(e, p, c.Run())
+	if needsErr != nil {
+		return r, fmt.Errorf("deliver: needs: %w", needsErr)
+	}
+	r.Needs = needs
+
 	if s.Registry == "" {
 		return r, fmt.Errorf("deliver: registry in waas.yaml, or --set registry=…, or $%s", env.ArtifactRegistry)
 	}
@@ -76,10 +82,8 @@ func request(c ci.Context, p *services.Plan, e services.Entry, name string, s *c
 		}
 		r.Tag = r.Import.Given.Tag
 	}
-	if r.Tag == "" {
-		if r.Tag, err = dl.Tag(c.Run(), r.Commit); err != nil {
-			return r, fmt.Errorf("deliver: %w", err)
-		}
+	if r.Tag, err = r.TagFor(c.Run()); err != nil {
+		return r, fmt.Errorf("deliver: %w", err)
 	}
 	if !r.NoWrite {
 		if r.Target, err = target(e["gitops"], r.Service, r.Environment); err != nil {

@@ -102,6 +102,14 @@ func (g Git) CanPush(ctx context.Context) error {
 	return nil
 }
 
+// Pull fetches ref from origin and rebases the current branch onto it.
+func (g Git) Pull(ctx context.Context, ref string) error {
+	if _, err := g.git(ctx, "pull", "--rebase", "origin", ref); err != nil {
+		return fmt.Errorf("pulling origin/%s: %w", ref, err)
+	}
+	return nil
+}
+
 // Clone clones repo's ref shallowly into dir and returns the checkout.
 // repo is a git URL, or owner/name on host. With a token, git sends it as
 // an HTTP header (user:token, basic), kept in the clone's own configuration

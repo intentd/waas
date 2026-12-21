@@ -245,7 +245,7 @@ func TestSummary(t *testing.T) {
 	}
 	vs := []Vulnerability{{ID: "CVE-1", URL: "https://avd.example/cve-1", Package: "a|b", Installed: "1", Fixed: "2", Severity: "CRITICAL"},
 		{ID: "CVE-2", Package: "c", Installed: "3", Severity: "HIGH"}}
-	got := Summary([]Finding{{Rule: ImageScan, OnViolation: Warn, Message: "api: img has 2", Vulnerabilities: vs},
+	got := Summary(Findings{{Rule: ImageScan, OnViolation: Warn, Message: "api: img has 2", Vulnerabilities: vs},
 		{Rule: Signing, OnViolation: Deny, Message: "api: unsigned"}})
 	for _, want := range []string{"### Policy", "⚠️ `image_scan` api: img has 2",
 		"| Severity | Vulnerability | Package | Installed | Fixed in |",
@@ -256,7 +256,7 @@ func TestSummary(t *testing.T) {
 		}
 	}
 	many := make([]Vulnerability, listed+3)
-	if got := Summary([]Finding{{Rule: ImageScan, Vulnerabilities: many}}); !strings.Contains(got, "and 3 more.") {
+	if got := Summary(Findings{{Rule: ImageScan, Vulnerabilities: many}}); !strings.Contains(got, "and 3 more.") {
 		t.Errorf("not capped:\n%s", got)
 	}
 }

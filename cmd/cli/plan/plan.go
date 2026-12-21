@@ -114,10 +114,10 @@ and checks both take pushes before any delivery starts.`,
 			// The platform's rules, on what changes: a denial stops the
 			// whole run.
 			findings := dl.CheckPolicy(p, ".", time.Now())
-			if err := cmdutil.ReportPolicy(c, findings); err != nil {
+			if err := findings.Report(c); err != nil {
 				return err
 			}
-			if policy.Denied(findings) {
+			if findings.Denied() {
 				return fmt.Errorf("plan: the policy denies this run (%d denied, see the Policy section); nothing delivers", policy.Count(findings, policy.Deny))
 			}
 			work := p.Work()

@@ -129,6 +129,23 @@ func (p *Plan) Totals() []Total {
 	return append(out, Total{Promote, n[Promote]}, Total{Unchanged, n[Unchanged]})
 }
 
+// Find returns the service named name in repository, if present.
+func (entries Entries) Find(repository, name string) (Entry, bool) {
+	for _, e := range entries {
+		if e.Repository() == repository && e.Name() == name {
+			return e, true
+		}
+	}
+	return nil, false
+}
+
+// GitOpsTarget returns the service's GitOps target from the plan.
+// The second result is false when the service writes nowhere.
+func (e Entry) GitOpsTarget() (Target, bool) {
+	target, ok := e[fieldGitOps].(Target)
+	return target, ok
+}
+
 // PlanPush resolves what r's repository delivers and routes branch through
 // its environments (Resolve's routes).
 func PlanPush(r Request, branch string) (*Plan, error) {
@@ -153,6 +170,39 @@ func PlanPush(r Request, branch string) (*Plan, error) {
 		p.Services = append(p.Services, withTargets)
 	}
 	return p, nil
+}
+
+// ResolveNeeds removes dependencies that do not need delivery in this plan.
+func (p *Plan) ResolveNeeds() {
+	p.Services.ResolveNeeds()
+}
+
+func (entries Entries) ResolveNeeds() {
+	actions := make(map[string]string, len(entries))
+	for _, e := range entries {
+		key := e.Repository() + "\x00" + e.Name()
+		actions[key] = e.Change().Action
+	}
+
+	for _, e := range entries {
+		needs, errs := e.Needs()
+		if len(errs) > 0 || needs == nil {
+			continue
+		}
+
+		repository := e.Repository()
+		dependencies := make([]string, 0, len(needs.Dependencies))
+
+		for _, name := range needs.Dependencies {
+			key := repository + "\x00" + name
+			if action, exists := actions[key]; exists && action != Unchanged {
+				dependencies = append(dependencies, name)
+			}
+		}
+
+		needs.Dependencies = dependencies
+		e.SetNeeds(needs)
+	}
 }
 
 // Promotes says some service of the plan promotes.
