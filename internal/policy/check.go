@@ -115,7 +115,7 @@ func (r *BaseImageRule) refuses(image string) string {
 	}
 	ref := parseRef(image)
 	if len(r.Allow) == 0 {
-		return "" // by_digest alone: any image
+		return r.blocks(ref) // neither list: any image
 	}
 	var versionsWanted []string
 	for _, a := range r.Allow {
@@ -176,4 +176,28 @@ func unpinned(image string, digest func(string) (string, error)) string {
 		return fmt.Sprintf("%s, and its digest couldn't be read: %v", why, err)
 	}
 	return why + ": write " + image + "@" + d
+}
+
+// blocks says why ref is blocked; "" when it isn't. A version that can't be
+// told is blocked: it could be one of those the entry names.
+func (r *BaseImageRule) blocks(ref ref) string {
+	for _, b := range r.Block {
+		if !(Allowed{Image: b.Image}).matches(ref.name) {
+			continue
+		}
+		if b.Version == "" {
+			return ref.name + " is a blocked base image"
+		}
+		c, err := ParseConstraint(b.Version)
+		if err != nil {
+			continue // refused when the file was read
+		}
+		switch v := versionOf(ref.tag); {
+		case v == nil:
+			return fmt.Sprintf("its version can't be told, and %s is blocked at %s", ref.name, b.Version)
+		case c.Check(v):
+			return fmt.Sprintf("version %s is blocked: %s at %s", v.Original(), ref.name, b.Version)
+		}
+	}
+	return ""
 }
