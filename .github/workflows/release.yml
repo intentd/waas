@@ -57,6 +57,9 @@ jobs:
     needs: binaries
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: binaries
@@ -69,7 +72,14 @@ jobs:
           if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --title "$VERSION" --generate-notes --verify-tag
+            # The release's section of CHANGELOG.md is its notes; without
+            # one, the pull requests since the last release.
+            awk -v v="${VERSION#v}" '/^## /{on = index($0, "## " v) == 1 || index($0, "(" v ")") > 0; next} on' CHANGELOG.md > notes.md
+            if [ -s notes.md ]; then
+              gh release create "$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --title "$VERSION" --notes-file notes.md --verify-tag
+            else
+              gh release create "$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --title "$VERSION" --generate-notes --verify-tag
+            fi
           fi
 
 # brew install intentd/tap/waas: a formula from this release's checksums.

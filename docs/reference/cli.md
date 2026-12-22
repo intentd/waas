@@ -59,8 +59,8 @@ waas deliver --plan plan.json --service NAME [--result FILE]
 
 | Flag | Default | What it is |
 |---|---|---|
-| `--plan` | `waas.yaml`'s `plan` | the plan file: everything about the service comes from there |
-| `--service` | | the service's name in the plan |
+| `-p`, `--plan` | `waas.yaml`'s `plan` | the plan file: everything about the service comes from there |
+| `-s`, `--service` | | the service's name in the plan |
 | `--result` | | write how the delivery ended to this file, for `notify` |
 | `--gitops-dir` | | a checkout of the GitOps repository, instead of cloning `gitops.repo` |
 | `--insecure` | | allow plain HTTP, for a local registry |
@@ -79,8 +79,8 @@ waas build --plan plan.json --service NAME
 
 | Flag | Default | What it is |
 |---|---|---|
-| `--plan` | `waas.yaml`'s `plan` | the plan file: everything about the service comes from there |
-| `--service` | | the service's name in the plan |
+| `-p`, `--plan` | `waas.yaml`'s `plan` | the plan file: everything about the service comes from there |
+| `-s`, `--service` | | the service's name in the plan |
 
 `build` runs one service's `pre_build` tests, build, `post_build` tests and image scan, as `deliver` would, and publishes nothing: no push, signature or GitOps write. An imported image is verified, tested and scanned where it is. No registry setting is needed to name the image.
 

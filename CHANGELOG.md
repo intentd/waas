@@ -10,7 +10,8 @@ Notable changes to waas. It is before 1.0, so a minor version may change fields 
 - **`needs`**: in a monorepo, a service's GitOps write waits for the services it names to be written first, with an optional `timeout`. Builds stay parallel ([delivery dependencies](docs/reference/services-file.md#delivery-dependencies)).
 - **`base_images.block`**, as an alternative to `allow`: refuse named images, or versions of them ([policy](docs/reference/services-file.md#policy)).
 - **`base_images.by_digest`**: require base images to be pinned by digest. A finding says what to write.
-- `-p` and `-s` for `waas build`'s `--plan` and `--service`.
+- `-p` and `-s` for `--plan` and `--service`, on `waas build` and `waas deliver`.
+- A release's notes are its section of this file.
 
 ### Changed
 

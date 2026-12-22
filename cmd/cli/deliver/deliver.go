@@ -119,8 +119,8 @@ service with write: false, it stops once the image is pushed and signed.`,
 		},
 	}
 	fs := cmd.Flags()
-	fs.StringVar(&f.plan, "plan", "", "the plan file, as waas plan writes it (default: waas.yaml's plan)")
-	fs.StringVar(&f.service, "service", "", "the service's name in the plan")
+	fs.StringVarP(&f.plan, "plan", "p", "", "the plan file, as waas plan writes it (default: waas.yaml's plan)")
+	fs.StringVarP(&f.service, "service", "s", "", "the service's name in the plan")
 	fs.StringVar(&f.result, "result", "", "write how the delivery ended to this file, as JSON, for waas notify --results")
 	fs.StringVar(&f.gitopsDir, "gitops-dir", "", "a checkout of the GitOps repository, instead of cloning gitops.repo")
 	fs.BoolVar(&f.insecure, "insecure", false, "allow plain HTTP, for a local registry")
