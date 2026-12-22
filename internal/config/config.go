@@ -29,7 +29,6 @@ var (
 	DefaultServiceFrom     = FromGitOpsRepo
 	DefaultServicesDir     = "services"
 	DefaultServicesCatalog = "services"
-	DefaultServiceFile     = "services.yaml"
 )
 
 // Config is a waas.yaml.

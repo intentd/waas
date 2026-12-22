@@ -44,7 +44,7 @@ func Defaults() *Config {
 	return &Config{
 		Repository: &Repository{Monorepo: &yes},
 		GitOps:     &GitOps{Ref: "main", Attempts: 3, Author: &Author{Name: "waas", Email: "waas@users.noreply.github.com"}},
-		Services:   &Services{From: DefaultServiceFrom, Dir: DefaultServicesDir, Catalog: DefaultServicesCatalog, File: DefaultServiceFile},
+		Services:   &Services{From: DefaultServiceFrom, Dir: DefaultServicesDir, Catalog: DefaultServicesCatalog},
 		Registry:   env.Get(env.ArtifactRegistry, ""),
 		Deliver:    &Deliver{Promote: &yes, Signing: &Signing{SBOM: &yes, Keyless: &Keyless{Enabled: &no}}},
 		Notify:     &Notify{Always: &no},

@@ -199,11 +199,11 @@ func request(s *config.Config, byName bool) services.Request {
 
 // gitopsSource returns the GitOps repository source or checkout directory.
 func gitopsSource(c ci.Context, s *config.Config, dir string, forBuild bool) gitops.Source {
-	if forBuild && dir == "" {
+	g := s.GitOps
+	// With no GitOps repository named, a build reads the one it runs in.
+	if forBuild && dir == "" && g.Repo == "" {
 		dir = "."
 	}
-
-	g := s.GitOps
 	host, user := ci.GitDefaults(c, g.Host, g.User)
 	return gitops.Source{Dir: dir, Repo: g.Repo, Host: host, Ref: g.Ref, User: user}
 }

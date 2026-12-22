@@ -1,13 +1,10 @@
 # waas.yaml
 
-`waas.yaml` is waas's own configuration: where the GitOps repository and the services file are, where images go, and how deliveries and notices run. [The services file](services-file.md) says what your repositories deliver and how they're built. `waas.yaml` says how waas runs.
+`waas.yaml` is waas's own configuration, and every field has a default, so a repository can run with none: where the GitOps repository and the services file are, where images go, and how deliveries and notices run. [The services file](services-file.md) says what your repositories deliver and how they're built. `waas.yaml` says how waas runs.
 
 ```yaml
 gitops:
   repo: acme/gitops
-services:
-  dir: services
-  catalog: services
 registry: europe-docker.pkg.dev/acme/images
 dashboards:
   gitops: { name: Argo CD, url: "https://argocd.acme.dev/applications/argocd/{app}-{environment}" }
@@ -45,10 +42,10 @@ The GitOps repository's file can't set what is needed to read it, or what is rea
 | `gitops.user` | `oauth2` in GitLab CI/CD, else `x-access-token` | the user `$GIT_TOKEN` goes with |
 | `gitops.author.name`, `.email` | `waas`, `waas@users.noreply.github.com` | who a delivery's commit is by |
 | `gitops.attempts` | `3` | how many times a delivery tries its push |
-| `services.from` | `repository` | where the services file is: `repository` (this one) or `gitops` |
-| `services.dir` | the root | its directory there |
-| `services.file` | the repository's name | the repository's own services file |
-| `services.catalog` | none | the catalog a repository without its own file is looked up in |
+| `services.from` | `gitops` | where the services file is: `gitops` (the GitOps repository) or `repository` (this one) |
+| `services.dir` | `services` | its directory there |
+| `services.file` | the repository's name | the repository's own services file, such as `services/shop.yaml` |
+| `services.catalog` | `services` | the catalog a repository without its own file is looked up in, such as `services/services.yaml` |
 | `registry` | `$ARTIFACT_REGISTRY` | where images go, registry/path |
 | `deliver.promote` | `true` | `false` always builds, never promotes |
 | `deliver.compare` | `github` in GitHub Actions, else `git` | how commits are compared, for promotion and `build.paths` |

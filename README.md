@@ -39,11 +39,7 @@ services:
   - { repository: shop-api, name: api }
 ```
 
-and say where it is in `waas.yaml`, at that repository's root:
-
-```yaml
-services: { dir: services, catalog: services }
-```
+A repository's own file, such as `services/shop.yaml`, is read before the catalog. To keep them elsewhere, see [`waas.yaml`](docs/reference/waas-file.md).
 
 **2. Give the service repository two secrets:** `GIT_TOKEN`, which reads and pushes the GitOps repository, and `ARTIFACT_REGISTRY`, where images go (`ghcr.io/acme`). See [secrets](docs/reference/environment.md#secrets) to read them from Vault or a secret manager.
 
@@ -58,8 +54,7 @@ jobs:
   deliver:
     uses: intentd/waas/.github/workflows/delivery.yml@v0
     with:
-      set: |
-        gitops.repo=acme/gitops
+      set: gitops.repo=acme/gitops
       registry: ghcr.io              # docker signs in here with the job's token
     permissions:
       id-token: write                # keyless signing, recording deliveries
@@ -144,7 +139,6 @@ include:
 ```yaml
 # waas.yaml, in the project
 gitops: { repo: acme/gitops }
-services: { from: gitops }
 ```
 
 [`examples/gitlab`](examples/gitlab/) is a complete project.
@@ -153,7 +147,7 @@ services: { from: gitops }
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/intentd/waas/v0/install.sh | sh
-set -- --set gitops.repo=acme/gitops --set services.from=gitops
+set -- --set gitops.repo=acme/gitops
 waas plan "$@" --output plan.json
 jq -r '.services[] | select(.action != "unchanged") | .name' plan.json |
   xargs -P "$(jq '.services | length' plan.json)" -I{} \
