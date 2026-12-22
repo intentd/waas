@@ -20,7 +20,7 @@ The platform decides how that happens, once. A service's repository only says wh
 
 ## Quick start
 
-You need a container registry to push images to, and a Git repository where waas writes their tags (the GitOps repository). If something else writes a service's tag, set `write: false` and waas stops after publishing the image.
+You need a container registry to push images to, and a Git repository where waas writes their tags (the GitOps repository). If something else writes a service's tag, set `write: false` and waas stops after publishing the image. When no service writes, `plan` needs no `GIT_TOKEN` or `ARTIFACT_REGISTRY`, so waas also works as one uniform build, test and publish step.
 
 If a GitOps controller such as Argo CD or Flux watches that repository, it syncs the change to your cluster.
 
@@ -121,7 +121,7 @@ waas plan --build --branch main -o plan.json   # main: the pull request's target
 waas build --plan plan.json --service api
 ```
 
-It needs Docker, Trivy if the policy scans images, and read access to the GitOps repository. A pull request's build runs its code, so give that job no credentials that can publish. See [`waas build`](docs/reference/cli.md#waas-build).
+It needs Docker, Trivy if the policy scans images, and read access to the GitOps repository, unless the services file is in the repository or a local checkout (`--gitops-dir`): then it needs no credentials, and runs on your machine like a unit test. A pull request's build runs its code, so give that job no credentials that can publish. See [`waas build`](docs/reference/cli.md#waas-build).
 
 ## Other CIs
 

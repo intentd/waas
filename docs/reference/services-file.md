@@ -266,6 +266,7 @@ When something else writes the tag, such as a Terraform stack that pins the vers
 
 - **Unchanged means the registry holds it:** a delivery whose image is at `<registry>/<name>-<domain>:<tag>` already does nothing. An import's tag is its Dockerfile's, so it's delivered once per version; a build's is the run's, so every run builds.
 - **It's never promoted:** no tag of it is written to promote from, so each environment builds or imports its own. It sets no `promote` of its own, and no other service's `promote.service` names it.
+- **No credentials to plan:** when no service in the plan writes, `plan` reads neither the GitOps repository's values nor the registry, as `--offline` does: it needs no `GIT_TOKEN` to write and no `ARTIFACT_REGISTRY`. Every service delivers, and each delivery checks the registry itself. `deliver` still pushes the image, so it needs the registry.
 - **No `values`:** there's nowhere to write.
 - **No `build.paths`:** there's no image written to compare them with.
 - **The result says what was pushed:** `image` is the whole reference with its digest, and `file` is empty ([outputs](outputs.md#waas-deliver)).

@@ -79,6 +79,17 @@ func (p *Plan) Unchanged() string {
 	return p.Name + " runs every image already"
 }
 
+// Writes says a service of the plan writes its image to GitOps. A plan where
+// none does has nothing to read there or to check, and needs no credentials.
+func (p *Plan) Writes() bool {
+	for _, e := range p.Services {
+		if e.Writes() {
+			return true
+		}
+	}
+	return false
+}
+
 // Work are the services that change: those whose action isn't Unchanged,
 // every service for an offline plan.
 func (p *Plan) Work() Entries {

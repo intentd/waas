@@ -65,6 +65,8 @@ waas deliver --plan plan.json --service NAME [--result FILE]
 | `--gitops-dir` | | a checkout of the GitOps repository, instead of cloning `gitops.repo` |
 | `--insecure` | | allow plain HTTP, for a local registry |
 
+When no service in the plan writes to GitOps (`write: false`, or `--build`), `plan` is offline without being asked: no `GIT_TOKEN` to write, no `ARTIFACT_REGISTRY`. A services file in the GitOps repository still needs read access, or `--gitops-dir`.
+
 `deliver` always runs from a plan. To deliver one service by hand, plan first: `waas plan --offline -o plan.json && waas deliver --plan plan.json --service api`.
 
 It outputs `outcome` (`unchanged`, `promoted`, `built` or `imported`) and `status`, among [others](outputs.md#waas-deliver). `waas.yaml`'s `dashboards` say where a delivery can be seen, and its summary links them: the GitOps controller's view of the app, and where deliveries are recorded ([Dashboards](waas-file.md#dashboards)). A record that fails never fails the delivery.

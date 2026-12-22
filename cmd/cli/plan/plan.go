@@ -86,8 +86,9 @@ and checks both take pushes before any delivery starts.`,
 				return errors.New("plan: a polyrepo (repository.monorepo: false) needs repository.service")
 			}
 			cmdutil.Fill(&r, c)
-			if forBuild {
-				reachable = true
+			if forBuild && !reachable {
+				// A pull request may read a public GitOps repository.
+				reachable = src.Repo != ""
 			}
 			r, err = r.Reach(from, base, s.Services.Dir, reachable)
 			if err != nil {
@@ -116,6 +117,12 @@ and checks both take pushes before any delivery starts.`,
 				}
 			} else if err := p.Admit(commitOf(cmd, c, merged)); err != nil {
 				return err
+			}
+			if !o.offline && p.Deliver && !p.Writes() {
+				// Nothing is written to GitOps, and a delivery checks its
+				// own image: there is nothing to compare, so no credentials.
+				o.offline = true
+				fmt.Fprintln(cmd.ErrOrStderr(), "ℹ️ No service writes to GitOps: planned offline, every service delivers")
 			}
 			if !o.offline && p.Deliver {
 				if err := planOnline(cmd, c, p, &l, src, &o); err != nil {

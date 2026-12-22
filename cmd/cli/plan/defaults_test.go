@@ -51,3 +51,30 @@ func TestPlan_Defaults(t *testing.T) {
 		}
 	}
 }
+
+// A plan where no service writes to GitOps needs neither GIT_TOKEN nor
+// ARTIFACT_REGISTRY, and says so; one that writes still does.
+func TestPlan_NoWritesNeedsNoCredentials(t *testing.T) {
+	t.Setenv("GIT_TOKEN", "")
+	t.Setenv("ARTIFACT_REGISTRY", "")
+	t.Setenv("WAAS_MERGED", "true")
+	t.Chdir(t.TempDir())
+	plan := func(file string) (string, error) {
+		path := filepath.Join(t.TempDir(), "s.json")
+		if err := os.WriteFile(path, []byte(file), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		err := run([]string{"plan", "--ci", "plain", "--branch", "main", "--set", "repository.name=shop",
+			"--set", "services.from=repository", "--set", "services.file=" + path}, &out)
+		return out.String(), err
+	}
+
+	out, err := plan(`{"services": [{"name": "api", "write": false}, {"name": "web", "write": false}]}`)
+	if err != nil || !strings.Contains(out, `"online": false`) || !strings.Contains(out, `"web"`) {
+		t.Errorf("no writes: %v\n%s", err, out)
+	}
+	if _, err := plan(`{"services": [{"name": "api", "write": false}, {"name": "web"}]}`); err == nil {
+		t.Error("a service that writes planned online with no credentials")
+	}
+}
