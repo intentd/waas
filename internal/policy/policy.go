@@ -255,7 +255,7 @@ func (p *Policy) excused(repository, service, environment, rule string, today ti
 			e.Service != service ||
 			e.Environment != environment ||
 			e.Rule != rule {
-				continue
+			continue
 		}
 
 		// Until's day included: dates as YYYY-MM-DD compare as text.
