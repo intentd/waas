@@ -111,7 +111,7 @@ and checks both take pushes before any delivery starts.`,
 				o.offline, p.BuildOnly = true, true
 				if p.Policy != nil {
 					pol := *p.Policy
-					pol.Blackout, pol.DeliveryWindow = nil, nil
+					pol.Blackout, pol.DeliveryWindows = nil, nil
 					p.Policy = &pol
 				}
 			} else if err := p.Admit(commitOf(cmd, c, merged)); err != nil {

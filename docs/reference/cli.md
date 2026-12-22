@@ -47,7 +47,7 @@ waas plan [-o plan.json]
 | `--tag`, `--commit` | the CI's | the run's image tag and commit |
 | `--by-name` | | skip the files: deliver `repository.service` by its name alone |
 | `--insecure` | | allow plain HTTP, for a local registry |
-| `--build` | | plan for [`waas build`](#waas-build), as on a pull request: `--branch` is its target. Implies `--offline`, so every service of the environment is listed; `deliver_on`, `blackout` and `delivery_window` don't apply, and `deliver` refuses the plan |
+| `--build` | | plan for [`waas build`](#waas-build), as on a pull request: `--branch` is its target. Implies `--offline`, so every service of the environment is listed; `deliver_on`, `blackout` and `windows` don't apply, and `deliver` refuses the plan |
 
 It prints the plan as JSON, or writes it to `--output`, and, in a CI, sets outputs such as `deliver`, `environment` and `matrix` (the services that change) and writes the summary. With `gitlab.pipeline` set in `waas.yaml`, it also writes a GitLab child pipeline for the plan. [Outputs](outputs.md) lists every output.
 

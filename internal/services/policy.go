@@ -62,8 +62,8 @@ func parsePolicy(root object, environments, services []string) *policy.Policy {
 	if bo, ok := po.Object(policy.Blackout, "an object: {dates, timezone, message, ...}"); ok {
 		p.Blackout = parseBlackout(bo, environments, services)
 	}
-	if dwo, ok := po.Object(policy.DeliveryWindow, "an object: {schedule, duration, timezone, message, ...}"); ok {
-		p.DeliveryWindow = parseDeliveryWindow(dwo, environments, services)
+	if dwo, ok := po.Object(policy.Windows, "an object: {windows: [...], on_violation: ..., environments: ..., services: ...}"); ok {
+		p.DeliveryWindows = parseDeliveryWindow(dwo, environments, services)
 	}
 
 	p.Exceptions = parseExceptions(po, services)
@@ -93,14 +93,19 @@ func parseBlackout(o object, environments, services []string) *policy.BlackoutRu
 	return r
 }
 
-// parseDeliveryWindow parses and validates a delivery_window policy rule.
+// parseDeliveryWindow parses and validates a windows policy rule.
 func parseDeliveryWindow(o object, environments, services []string) *policy.DeliveryWindowRule {
 	r := &policy.DeliveryWindowRule{
-		Rule:     parseRule(o, environments, services),
-		Schedule: o.Text("schedule"),
-		Duration: o.Text("duration"),
-		Timezone: o.Text("timezone"),
-		Message:  o.Text("message"),
+		Rule: parseRule(o, environments, services),
+	}
+
+	for _, w := range o.Objects("windows", "a list", "an object: {schedule, duration, timezone, message}") {
+		r.Windows = append(r.Windows, policy.DeliveryWindow{
+			Schedule: w.Text("schedule"),
+			Duration: w.Text("duration"),
+			Timezone: w.Text("timezone"),
+			Message:  w.Text("message"),
+		})
 	}
 
 	if err := r.Validate(); err != nil {

@@ -62,11 +62,11 @@ const Signing = "signing"
 // Blackout is the rule that prevents delivery during specified date ranges.
 const Blackout = "blackout"
 
-// DeliveryWindow is the rule that limits delivery to scheduled windows.
-const DeliveryWindow = "delivery_window"
+// Windows is the rule that limits delivery to scheduled windows.
+const Windows = "delivery_windows"
 
 // Rules are every rule's name, for exceptions to name.
-var Rules = []string{BaseImages, ImageScan, Signing, Blackout, DeliveryWindow}
+var Rules = []string{BaseImages, ImageScan, Signing, Blackout, Windows}
 
 // DateLayout is how until is written: YYYY-MM-DD.
 const DateLayout = "2006-01-02"
@@ -74,13 +74,13 @@ const DateLayout = "2006-01-02"
 // Policy is the services file's "policy".
 type Policy struct {
 	// OnViolation is every rule's, unless the rule sets its own. Default Warn.
-	OnViolation    OnViolation         `json:"on_violation,omitempty"`
-	BaseImages     *BaseImageRule      `json:"base_images,omitempty"`
-	ImageScan      *ImageScanRule      `json:"image_scan,omitempty"`
-	Signing        *SigningRule        `json:"signing,omitempty"`
-	Blackout       *BlackoutRule       `json:"blackout,omitempty"`
-	DeliveryWindow *DeliveryWindowRule `json:"delivery_window,omitempty"`
-	Exceptions     []Exception         `json:"exceptions,omitempty"`
+	OnViolation     OnViolation         `json:"on_violation,omitempty"`
+	BaseImages      *BaseImageRule      `json:"base_images,omitempty"`
+	ImageScan       *ImageScanRule      `json:"image_scan,omitempty"`
+	Signing         *SigningRule        `json:"signing,omitempty"`
+	Blackout        *BlackoutRule       `json:"blackout,omitempty"`
+	DeliveryWindows *DeliveryWindowRule `json:"delivery_windows,omitempty"`
+	Exceptions      []Exception         `json:"exceptions,omitempty"`
 }
 
 // SigningRule is that every image delivered is signed, as waas.yaml's
@@ -114,16 +114,25 @@ type DateRange struct {
 	Until string `json:"until"`
 }
 
-// DeliveryWindowRule limits delivery to scheduled windows.
-// Schedule is a cron expression defining when a window opens.
-// Duration is how long the window remains open.
-// Timezone is the IANA time zone used to evaluate Schedule.
-// Message is the explanation reported when delivery is outside the allowed window.
+// DeliveryWindowRule limits delivery to one or more scheduled windows.
+// Delivery is permitted whenever at least one window is open.
 type DeliveryWindowRule struct {
 	Rule
+	Windows DeliveryWindows `json:"windows"`
+}
+
+// DeliveryWindows is a collection of scheduled delivery windows.
+type DeliveryWindows []DeliveryWindow
+
+// DeliveryWindow defines a scheduled period during which delivery is permitted.
+// Schedule is a cron expression defining when the window opens.
+// Duration is how long the window remains open.
+// Timezone is the IANA time zone used to evaluate Schedule.
+// Message is the explanation reported when delivery is outside the allowed windows.
+type DeliveryWindow struct {
 	Schedule string `json:"schedule"`
 	Duration string `json:"duration"`
-	Timezone string `json:"timezone"`
+	Timezone string `json:"timezone,omitempty"`
 	Message  string `json:"message,omitempty"`
 }
 

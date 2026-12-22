@@ -504,34 +504,40 @@ This prevents deliveries from December 24 through January 4, inclusive, using Lo
 
 Expired blackout dates produce a warning during validation; they do not make the configuration invalid.
 
-**`delivery_window`** limits when services may be delivered. `schedule` is a five-field cron expression defining when a window opens; `duration` says how long it stays open. `timezone` is the [IANA](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) timezone used to evaluate the schedule, defaulting to UTC.
+**`delivery_windows`** limits when services may be delivered. It contains one or more windows. Each window's `schedule` is a five-field cron expression defining when it opens; `duration` says how long it stays open. `timezone` is the [IANA](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) timezone used to evaluate that window's schedule, defaulting to UTC.
 
 ```yaml
 policy:
-  delivery_window:
-    schedule: "0 17 * * 1-5"
-    duration: 2h
-    timezone: Europe/London
-    message: "Production maintenance window: deliveries are permitted from 17:00 to 19:00."
+  delivery_windows:
     on_violation: deny
+    windows:
+      - schedule: "0 17 * * 1-5"
+        duration: 2h
+        timezone: Europe/London
+        message: "Weekday production window."
+      - schedule: "0 9 * * 6"
+        duration: 3h
+        timezone: Europe/London
+        message: "Saturday production window."
 ```
 
-This allows deliveries from 17:00 to 19:00, Monday to Friday, in London time. The window's start is inclusive and its end is exclusive.
+This allows deliveries from 17:00 to 19:00, Monday to Friday, or from 09:00 to 12:00 on Saturday, using London time. The windows are additive: delivery is permitted if **any** configured window is open. If windows overlap, delivery remains permitted; there is no precedence between them. Each window's start is inclusive and its end is exclusive.
 
 | Field | What it is |
 |---|---|
-| `schedule` | Required, five-field cron expression for when the window opens |
-| `duration` | Required, positive Go duration for how long the window stays open, such as `30m` or `2h` |
-| `timezone` | IANA timezone for the schedule; defaults to `UTC` |
-| `message` | Optional explanation reported when delivery is outside the allowed window. Shown in step summary in GitHub and logs elsewhere |
+| `windows` | Required, non-empty list of delivery windows |
+| `windows[].schedule` | Required, five-field cron expression for when that window opens |
+| `windows[].duration` | Required, positive Go duration for how long that window stays open, such as `30m` or `2h` |
+| `windows[].timezone` | IANA timezone for that window's schedule; defaults to `UTC` |
+| `windows[].message` | Optional explanation reported when delivery is outside the allowed windows. Shown in step summary in GitHub and logs elsewhere |
 
-The window is checked against the current time by `plan`, and again by `deliver` ([When it's checked](#policy)), so a plan made while it was open doesn't deliver after it closed.
+The windows are checked against the current time by `plan`, and again by `deliver` ([When it's checked](#policy)), so a plan made while a window was open doesn't deliver after all windows have closed.
 
 **When it's checked:**
 
-- **By `plan`:** `base_images`, `signing`, `blackout` and `delivery_window`, for every service that changes, before anything is built. Findings are reported where the CI shows them (GitHub: the summary's Policy section and annotations; elsewhere, the log) and carried on each service in the plan; `policy_warnings` counts the warnings. One denial stops the whole run, so a monorepo commit never delivers in part.
+- **By `plan`:** `base_images`, `signing`, `blackout` and `delivery_windows`, for every service that changes, before anything is built. Findings are reported where the CI shows them (GitHub: the summary's Policy section and annotations; elsewhere, the log) and carried on each service in the plan; `policy_warnings` counts the warnings. One denial stops the whole run, so a monorepo commit never delivers in part.
 - **By `deliver`:** every delivery is made from a plan, and checks its service against the plan's policy again before it builds.
-- **Before the write:** `blackout` and `delivery_window` are checked once more, after any wait for `needs` and before GitOps is written or a pull request opened. A window that closed, or a blackout that began, during the build or the wait stops the write. The image may already be in the registry.
+- **Before the write:** `blackout` and `delivery_windows` are checked once more, after any wait for `needs` and before GitOps is written or a pull request opened. If all windows have closed, or a blackout has begun, during the build or the wait, the write stops. The image may already be in the registry.
 - **`image_scan`** runs only in `deliver`, which has the image. Its denial fails that service's delivery, and the others carry on.
 
-Time rules (`blackout` and `delivery_window`) are checked when waas writes. A pull request opened inside a window can still be merged outside it.
+Time rules (`blackout` and `delivery_windows`) are checked when waas writes. A pull request opened inside a delivery window can still be merged outside it.

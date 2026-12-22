@@ -18,12 +18,12 @@ type fileSchema struct {
 
 // policySchema is the platform's rules: see package policy.
 type policySchema struct {
-	OnViolation    string                `yaml:"on_violation"`
-	BaseImages     *baseImagesSchema     `yaml:"base_images"`
-	ImageScan      *imageScanSchema      `yaml:"image_scan"`
-	Blackout       *blackoutSchema       `yaml:"blackout"`
-	DeliveryWindow *deliveryWindowSchema `yaml:"delivery_window"`
-	Signing        *struct {
+	OnViolation     string                 `yaml:"on_violation"`
+	BaseImages      *baseImagesSchema      `yaml:"base_images"`
+	ImageScan       *imageScanSchema       `yaml:"image_scan"`
+	Blackout        *blackoutSchema        `yaml:"blackout"`
+	DeliveryWindows *deliveryWindowsSchema `yaml:"delivery_windows"`
+	Signing         *struct {
 		ruleSchema `yaml:",inline"`
 		SBOM       bool `yaml:"sbom"`
 	} `yaml:"signing"`
@@ -77,12 +77,16 @@ type blackoutSchema struct {
 	Message  string `yaml:"message"`
 }
 
-type deliveryWindowSchema struct {
+type deliveryWindowsSchema struct {
 	ruleSchema `yaml:",inline"`
-	Schedule   string `yaml:"schedule"`
-	Duration   string `yaml:"duration"`
-	Timezone   string `yaml:"timezone"`
-	Message    string `yaml:"message"`
+	Windows    []deliveryWindowEntrySchema `yaml:"windows"`
+}
+
+type deliveryWindowEntrySchema struct {
+	Schedule string `yaml:"schedule"`
+	Duration string `yaml:"duration"`
+	Timezone string `yaml:"timezone"`
+	Message  string `yaml:"message"`
 }
 
 type metadataSchema struct {
