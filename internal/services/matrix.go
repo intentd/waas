@@ -30,6 +30,9 @@ type Request struct {
 	// Root is the repository the files are read from, when not this one:
 	// the plan and its errors name them relative to it.
 	Root string
+	// Local is the repository's own block of services, a file at this path:
+	// "" for none.
+	Local string
 	// Signing is how images are signed, from waas.yaml; nil, not at all.
 	Signing *Signing
 }
@@ -114,6 +117,9 @@ func Resolve(r Request) (*Matrix, error) {
 		m.Service = ""
 	}
 
+	if picked, err = r.applyBlock(f, picked); err != nil {
+		return nil, err
+	}
 	for _, e := range picked {
 		m.All = append(m.All, f.WithDefaults(e))
 	}

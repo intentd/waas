@@ -74,11 +74,8 @@ jobs:
         id: plan
         uses: intentd/waas/templates/github/plan@main
         with:
-          # The rest is waas.yaml's: the GitOps repository's, and a
-          # repository's own (a polyrepo's repository: { monorepo: false }).
-          set: |
-            gitops.repo=${{ env.GITOPS_REPO }}
-            services.from=gitops
+          # The rest is the GitOps repository's waas.yaml, and the catalog.
+          set: gitops.repo=${{ env.GITOPS_REPO }}
           offline: ${{ inputs.offline }}
 
   deliver:

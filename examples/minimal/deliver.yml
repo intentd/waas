@@ -8,12 +8,9 @@ jobs:
   deliver:
     uses: intentd/waas/.github/workflows/delivery.yml@v0
     with:
-      # The GitOps repository: where images are written, the services file,
-      # and its waas.yaml, which says where the services file is. A waas.yaml
-      # in this repository can say these two instead.
-      set: |
-        gitops.repo=acme/gitops
-        services.from=gitops
+      # The GitOps repository: where images are written, the services file
+      # and its waas.yaml. A service repository has no waas.yaml of its own.
+      set: gitops.repo=acme/gitops
       # GitHub's registry, signed in to with the job's token.
       registry: ghcr.io
     permissions:

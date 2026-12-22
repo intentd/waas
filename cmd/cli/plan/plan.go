@@ -200,7 +200,7 @@ and checks both take pushes before any delivery starts.`,
 
 // request is what the settings s ask to deliver.
 func request(s *config.Config, byName bool) services.Request {
-	return services.Request{File: s.Services.File, Catalog: s.Services.Catalog, Repository: s.Repository.Name,
+	return services.Request{File: s.Services.File, Catalog: s.Services.Catalog, Local: s.Services.Local, Repository: s.Repository.Name,
 		Service: s.Repository.Service, Monorepo: *s.Repository.Monorepo, ByName: byName}
 }
 
@@ -232,8 +232,10 @@ func planOnline(cmd *cobra.Command, c ci.Context, p *services.Plan, l *config.La
 		l.GitOps = p.Config
 	}
 	s := l.Merged()
-	if s.Registry == "" {
-		return fmt.Errorf("plan: registry in waas.yaml, or --set registry=…, or $%s, or --offline", env.ArtifactRegistry)
+	for _, e := range p.Work() {
+		if s.Registry == "" && e.Registry() == "" {
+			return fmt.Errorf("plan: %s has no registry: in waas.yaml, or --set registry=…, or $%s, or the services file's, or --offline", e.Name(), env.ArtifactRegistry)
+		}
 	}
 	if o.commit == "" {
 		o.commit = c.Commit()

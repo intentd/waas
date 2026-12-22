@@ -64,10 +64,11 @@ func request(c ci.Context, p *services.Plan, e services.Entry, name string, s *c
 	}
 	r.Needs = needs
 
-	if s.Registry == "" {
-		return r, fmt.Errorf("deliver: registry in waas.yaml, or --set registry=…, or $%s", env.ArtifactRegistry)
+	registry := or(e.Registry(), s.Registry)
+	if registry == "" {
+		return r, fmt.Errorf("deliver: registry in waas.yaml, or --set registry=…, or $%s, or the services file's", env.ArtifactRegistry)
 	}
-	r.Repository = strings.TrimSuffix(s.Registry, "/") + "/" + r.Service
+	r.Repository = strings.TrimSuffix(registry, "/") + "/" + r.Service
 	b := e.Build()
 	r.Image = build.Image{Dockerfile: or(b.Dockerfile, "Dockerfile"), Context: or(b.Context, "."), Target: b.Target,
 		BuildArgs: b.Args, Secrets: b.Secrets}
@@ -113,7 +114,7 @@ func request(c ci.Context, p *services.Plan, e services.Entry, name string, s *c
 	}
 	if from != nil && *s.Deliver.Promote {
 		r.Promote = &dl.Source{Service: from.DeliveryName, Environment: from.Environment,
-			Repository: strings.TrimSuffix(s.Registry, "/") + "/" + from.DeliveryName, Target: from.GitOps}
+			Repository: strings.TrimSuffix(or(from.Registry, s.Registry), "/") + "/" + from.DeliveryName, Target: from.GitOps}
 	}
 	return r, nil
 }

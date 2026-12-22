@@ -246,11 +246,11 @@ func TestSummary(t *testing.T) {
 	vs := []Vulnerability{{ID: "CVE-1", URL: "https://avd.example/cve-1", Package: "a|b", Installed: "1", Fixed: "2", Severity: "CRITICAL"},
 		{ID: "CVE-2", Package: "c", Installed: "3", Severity: "HIGH"}}
 	got := Summary(Findings{{Rule: ImageScan, OnViolation: Warn, Message: "api: img has 2", Vulnerabilities: vs},
-		{Rule: Signing, OnViolation: Deny, Message: "api: unsigned"}})
+		{Rule: BaseImages, OnViolation: Deny, Message: "api: not allowed"}})
 	for _, want := range []string{"### Policy", "⚠️ `image_scan` api: img has 2",
 		"| Severity | Vulnerability | Package | Installed | Fixed in |",
 		"| CRITICAL | [CVE-1](https://avd.example/cve-1) | a\\|b | 1 | 2 |", "| HIGH | CVE-2 | c | 3 | no fix yet |",
-		"❌ `signing` api: unsigned"} {
+		"❌ `base_images` api: not allowed"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in\n%s", want, got)
 		}
@@ -269,39 +269,6 @@ func TestCleanIgnoreFile(t *testing.T) {
 		if _, err := CleanIgnoreFile(bad); err == nil {
 			t.Errorf("%q: no error", bad)
 		}
-	}
-}
-
-// signing: the image is signed, and with sbom its SBOM attested too.
-func TestCheck_Signing(t *testing.T) {
-	today := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
-	p := &Policy{Signing: &SigningRule{Rule: Rule{OnViolation: Deny}, SBOM: true},
-		Exceptions: []Exception{{Service: "legacy", Rule: Signing, Reason: "r", Until: "2027-06-30"}}}
-	for name, tc := range map[string]struct {
-		s    Subject
-		want string
-	}{
-		"signed with its SBOM": {Subject{Service: "api", Signed: true, SBOM: true}, ""},
-		"unsigned":             {Subject{Service: "api"}, "api: its image isn't signed"},
-		"no SBOM":              {Subject{Service: "api", Signed: true}, "api: its image is signed without its SBOM"},
-		"excused":              {Subject{Service: "legacy"}, ""},
-	} {
-		fs := p.Check(tc.s, today)
-		got := ""
-		if len(fs) > 0 {
-			got = fs[0].Message
-			if fs[0].Rule != Signing || fs[0].OnViolation != Deny {
-				t.Errorf("%s: %+v", name, fs[0])
-			}
-		}
-		if !strings.HasPrefix(got, tc.want) || (tc.want == "") != (got == "") {
-			t.Errorf("%s: %q, want %q", name, got, tc.want)
-		}
-	}
-	// Without sbom, signing alone meets it.
-	p.Signing.SBOM = false
-	if fs := p.Check(Subject{Service: "api", Signed: true}, today); len(fs) != 0 {
-		t.Errorf("signed, sbom not required: %+v", fs)
 	}
 }
 

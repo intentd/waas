@@ -7,7 +7,7 @@ description: >-
 
 inputs:
   file:
-    description: "waas's settings, waas.yaml, or a directory holding one. Empty: the repository's, at its root, when there is one"
+    description: "waas's settings, a waas.yaml, or a directory holding one. Empty: none: a repository has no waas.yaml, and how waas runs is the GitOps repository's"
     required: false
     default: ''
   set:
@@ -33,8 +33,7 @@ outputs:
 runs:
   using: "composite"
   steps:
-    # The repository: its waas.yaml, and its services file with services.from
-    # repository.
+    # The repository: its services block, which says how its services are made.
     - name: Checkout the repository
       uses: actions/checkout@v5
 

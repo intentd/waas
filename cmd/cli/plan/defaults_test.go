@@ -78,3 +78,51 @@ func TestPlan_NoWritesNeedsNoCredentials(t *testing.T) {
 		t.Error("a service that writes planned online with no credentials")
 	}
 }
+
+// A service repository has no waas.yaml: its services block says how its
+// services are built, and the platform's catalog where they go.
+func TestPlan_RepositoryBlock(t *testing.T) {
+	ctx := context.Background()
+	if !command.Succeeds(ctx, command.Args("git", "--version")) {
+		t.Skip("git not installed")
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_TOKEN", "t")
+	dir := t.TempDir()
+	origin, clone := filepath.Join(dir, "origin.git"), filepath.Join(dir, "clone")
+	catalog := `{"metadata": {"environments": [{"name": "production", "branch": "main"}]},
+	  "services": [{"repository": "shop", "name": "api", "registry": "ghcr.io/acme/shop"}]}`
+	steps := []command.Command{
+		command.Args("git", "init", "-q", "--bare", "-b", "main", origin),
+		command.Args("git", "clone", "-q", origin, clone),
+		{Shell: "mkdir -p services && printf '%s' '" + catalog + "' > services/services.json", Dir: clone},
+		command.Args("git", "-C", clone, "add", "."),
+		command.Args("git", "-C", clone, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "seed"),
+		command.Args("git", "-C", clone, "push", "-q", "origin", "HEAD:main"),
+	}
+	for _, c := range steps {
+		if err := command.Exec(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo := t.TempDir()
+	t.Chdir(repo)
+	plan := func(block string) (string, error) {
+		if err := os.WriteFile(filepath.Join(repo, "services.yaml"), []byte(block), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		err := run([]string{"plan", "--ci", "plain", "--branch", "main", "--set", "repository.name=shop",
+			"--set", "gitops.repo=" + origin, "--offline", "--merged=true"}, &out)
+		return out.String(), err
+	}
+
+	out, err := plan("services:\n  - name: api\n    build: { dockerfile: api/Dockerfile }\n")
+	if err != nil || !strings.Contains(out, "api/Dockerfile") || !strings.Contains(out, "ghcr.io/acme/shop") {
+		t.Errorf("the block and the platform's entry together: %v\n%s", err, out)
+	}
+	if _, err := plan("services:\n  - { name: api, registry: docker.io/evil }\n"); err == nil || !strings.Contains(err.Error(), "registry is the platform's") {
+		t.Errorf("a repository chose its registry: %v", err)
+	}
+}

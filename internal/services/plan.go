@@ -295,6 +295,9 @@ func targets(f *File, envs Environments, route Route, e Entry) (Entry, error) {
 		out[k] = v
 	}
 	out[fieldDeliveryName] = Key(e.Name(), route.Domain)
+	if r := RegistryFor(route.Environment, e); r != "" {
+		out["registry"] = r // where the image is pushed, even with write: false
+	}
 	if !e.Writes() {
 		return out, nil // written nowhere, promoted from nowhere
 	}
@@ -322,7 +325,8 @@ func targets(f *File, envs Environments, route Route, e Entry) (Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	out[fieldPromotion] = PromotionSource{Environment: src.Name, DeliveryName: Key(service, src.Domain), GitOps: from}
+	out[fieldPromotion] = PromotionSource{Environment: src.Name, DeliveryName: Key(service, src.Domain), GitOps: from,
+		Registry: RegistryFor(*src, as)}
 	return out, nil
 }
 

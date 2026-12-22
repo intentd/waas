@@ -52,7 +52,6 @@
         "staging": { "on_violation": "warn" }
       }
     },
-    "signing": { "on_violation": "deny", "sbom": true },
     "exceptions": [
       { "service": "ledger", "rule": "base_images", "reason": "on .NET 8 until the ledger migration", "until": "2027-03-31" }
     ]

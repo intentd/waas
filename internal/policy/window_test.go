@@ -388,3 +388,48 @@ func TestDeliveryWindowsCheckReturnsOpenWhenAnyWindowIsOpen(t *testing.T) {
 		t.Fatalf("Check() returned findings %v, want none", findings)
 	}
 }
+
+func TestDeliveryWindow_Dates(t *testing.T) {
+	london, err := time.LoadLocation("Europe/London")
+	if err != nil {
+		t.Skip("no tz database")
+	}
+	rule := &DeliveryWindowRule{Rule: Rule{OnViolation: Deny}, Windows: DeliveryWindows{
+		{Schedule: "0 11 * * 1-5", Duration: "2h", Timezone: "Europe/London"},
+		{Schedule: "0 14 * * *", Duration: "2h", Timezone: "Europe/London", Message: "emergency rollouts for api service",
+			Dates: []DateRange{{From: "2026-12-22"}}},
+	}}
+	if err := rule.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	at := func(day string, hour int) time.Time {
+		d, _ := time.ParseInLocation(DateLayout, day, london)
+		return d.Add(time.Duration(hour) * time.Hour)
+	}
+	for name, tc := range map[string]struct {
+		now  time.Time
+		open bool
+	}{
+		"the weekday window":                   {at("2026-12-23", 12), true},  // Wednesday 12:00
+		"the dated window, on its date":        {at("2026-12-22", 15), true},  // Tuesday 15:00: the dated one, not the weekday one
+		"the dated window, on another day":     {at("2026-12-24", 15), false}, // not its date
+		"the dated window, the day after":      {at("2026-12-23", 15), false},
+		"outside both, on the date":            {at("2026-12-22", 17), false},
+		"the dated window's end is exclusive":  {at("2026-12-22", 16), false},
+		"the weekday window, no date to be on": {at("2026-12-26", 12), false}, // Saturday
+	} {
+		got := rule.Windows.Check(tc.now)
+		if (len(got) == 0) != tc.open {
+			t.Errorf("%s: open %v, want %v (%v)", name, len(got) == 0, tc.open, got)
+		}
+	}
+
+	bad := DeliveryWindow{Schedule: "0 14 * * *", Duration: "2h", Dates: []DateRange{{From: "2026-12-24", Until: "2026-12-22"}}}
+	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "until must not be before from") {
+		t.Errorf("a window ending before it starts: %v", err)
+	}
+	old := &DeliveryWindowRule{Windows: DeliveryWindows{{Schedule: "0 14 * * *", Duration: "2h", Dates: []DateRange{{From: "2020-01-01"}}}}}
+	if w := old.Warnings(); len(w) != 1 || !strings.Contains(w[0], "delivery_windows.windows[0].dates[0]") {
+		t.Errorf("an expired date: %v", w)
+	}
+}

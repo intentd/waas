@@ -58,6 +58,13 @@ const (
 	// waas.yaml's gitlab.include names none: the GitLab
 	// template's own deliver.yml.
 	GitLabInclude = "WAAS_GITLAB_INCLUDE"
+	// Settings are waas's settings, one path=value a line, as --set takes
+	// them, under the flags': where the GitOps repository is, for a CI with no
+	// inputs of its own to say so.
+	Settings = "WAAS_SET"
+	// SettingsFile is waas's settings file or directory, as -f names it, when
+	// -f isn't given.
+	SettingsFile = "WAAS_FILE"
 	// TrivyCache is Trivy's cache directory, its vulnerability database,
 	// for a CI to keep between runs; unset, Trivy's own.
 	TrivyCache = "WAAS_TRIVY_CACHE"

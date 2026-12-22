@@ -123,17 +123,3 @@ func TestRun_ScanIgnoreFileProblems(t *testing.T) {
 		}
 	}
 }
-
-// The plan's signing is what the policy's signing rule checks.
-func TestCheckPolicy_Signing(t *testing.T) {
-	p := &services.Plan{Policy: &policy.Policy{Signing: &policy.SigningRule{Rule: policy.Rule{OnViolation: policy.Deny}}},
-		Services: services.Entries{{"name": "api", "action": services.Build}}}
-	p.Deliver, p.Name = true, "production"
-	if fs := CheckPolicy(p, t.TempDir(), time.Now()); !fs.Denied() || !strings.Contains(fs[0].Message, "isn't signed") {
-		t.Errorf("unsigned: %+v", fs)
-	}
-	p.Signing = &services.Signing{Key: "k"}
-	if fs := CheckPolicy(p, t.TempDir(), time.Now()); len(fs) != 0 {
-		t.Errorf("signed: %+v", fs)
-	}
-}

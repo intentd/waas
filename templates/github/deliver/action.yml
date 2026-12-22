@@ -10,7 +10,7 @@ inputs:
     description: "The service's name in the plan"
     required: true
   file:
-    description: "waas's settings, waas.yaml, or a directory holding one. Empty: the repository's, at its root, when there is one"
+    description: "waas's settings, a waas.yaml, or a directory holding one. Empty: none: a repository has no waas.yaml, and how waas runs is the GitOps repository's"
     required: false
     default: ''
   set:

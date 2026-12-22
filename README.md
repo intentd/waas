@@ -39,7 +39,7 @@ services:
   - { repository: shop-api, name: api }
 ```
 
-A repository's own file, such as `services/shop.yaml`, is read before the catalog. To keep them elsewhere, see [`waas.yaml`](docs/reference/waas-file.md).
+A repository's own file in the GitOps repository, such as `services/shop.yaml`, is read before the catalog.
 
 **2. Give the service repository two secrets:** `GIT_TOKEN`, which reads and pushes the GitOps repository, and `ARTIFACT_REGISTRY`, where images go (`ghcr.io/acme`). See [secrets](docs/reference/environment.md#secrets) to read them from Vault or a secret manager.
 
@@ -85,14 +85,15 @@ Each command hands the next a file, so each can run in its own job. Your CI only
 
 ## Configuration
 
-Two files hold everything, and every field is in its reference:
+The platform holds how waas runs and where everything goes, in the GitOps repository. A service repository holds only how its own services are made:
 
-| File | Says | Reference |
-|---|---|---|
-| `services.yaml` | what each repository delivers, where and how | [services file](docs/reference/services-file.md) |
-| `waas.yaml` | how waas runs: where the services file is, where images go | [`waas.yaml`](docs/reference/waas-file.md) |
+| File | Where | Says | Reference |
+|---|---|---|---|
+| `services.yaml` (catalog) | GitOps repository | which services each repository may deliver, where each goes and how it is written; the environments, branches and policy | [services file](docs/reference/services-file.md) |
+| `waas.yaml` | GitOps repository | how waas runs: where images go, signing, dashboards | [`waas.yaml`](docs/reference/waas-file.md) |
+| `services.yaml` (a block) | each service repository | how its services are built and tested: `project`, `build`, `tests`, `needs` | [a repository's block](docs/reference/services-file.md#a-repositorys-block) |
 
-To add a service, add an entry. To change how every service delivers, change it once.
+A repository has no `waas.yaml`, and it can't say where it delivers: that is on its entry in the catalog, which the platform reviews. To add a service, the platform registers it; the repository describes it. To change how every service delivers, change it once.
 
 For many repositories, keep your own copy of the workflow in the GitOps repository and have each service repository call it. [`examples/acme`](examples/acme/) is a complete setup.
 
@@ -110,7 +111,7 @@ Both build in parallel. `storefront`'s tag is written only after `api`'s. This o
 
 ### Policy
 
-The platform can set rules that a service can't override: allowed or blocked base images, digest pinning, image scanning, signing, blackout dates and delivery windows. Each rule warns or denies. Exceptions are the platform's to give, and they expire. See [policy](docs/reference/services-file.md#policy).
+The platform can set rules that a service can't override: allowed or blocked base images, digest pinning, image scanning, blackout dates and delivery windows, including one-off windows on given dates. Each rule warns or denies. Exceptions are the platform's to give, and they expire. See [policy](docs/reference/services-file.md#policy).
 
 ## Check a pull request
 
@@ -134,11 +135,8 @@ workflow:
     - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev"
 include:
   - remote: https://raw.githubusercontent.com/intentd/waas/v0/templates/gitlab/delivery.yml
-```
-
-```yaml
-# waas.yaml, in the project
-gitops: { repo: acme/gitops }
+variables:
+  WAAS_SET: gitops.repo=acme/gitops   # where the GitOps repository is
 ```
 
 [`examples/gitlab`](examples/gitlab/) is a complete project.
@@ -178,7 +176,7 @@ waas plan --branch dev --set services.file=services/shop --gitops-dir ../gitops 
 
 - **Roll out or check health.** Your controller and cluster do that.
 - **Review or merge.** waas can open a pull request; your forge handles approval.
-- **Validate your pull requests.** That's each repository's CI.
+- **Validate your pull requests.** That's each repository's CI - [waas build](#check-a-pull-request) can be a job in it.
 - **Touch the rest of your values.**
 - **Sign in for you.** Your platform signs in to its registry.
 

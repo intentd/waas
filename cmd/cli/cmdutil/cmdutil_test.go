@@ -202,3 +202,24 @@ func TestLayers(t *testing.T) {
 	// Assert the result according to config.Layers' actual fields.
 	_ = layers
 }
+
+// $WAAS_SET and $WAAS_FILE are the settings a CI with no inputs gives; --set
+// wins over them.
+func TestLayers_Environment(t *testing.T) {
+	t.Setenv("WAAS_SET", "gitops.repo=acme/gitops\nregistry=ghcr.io/acme\n")
+	cmd := &cobra.Command{}
+	SettingsFlags(cmd.Flags())
+	l, err := Layers(cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := l.Merged(); s.GitOps.Repo != "acme/gitops" || s.Registry != "ghcr.io/acme" {
+		t.Errorf("from the environment: %+v", s.GitOps)
+	}
+	if err := cmd.Flags().Set("set", "registry=docker.io/x"); err != nil {
+		t.Fatal(err)
+	}
+	if l, err = Layers(cmd); err != nil || l.Merged().Registry != "docker.io/x" {
+		t.Errorf("a flag over the environment: %v", err)
+	}
+}

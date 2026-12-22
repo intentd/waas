@@ -68,7 +68,7 @@ The inputs of [`.github/workflows/delivery.yml`](../../.github/workflows/deliver
 
 | Input | Default | What it is |
 |---|---|---|
-| `file` | the repository's, at its root | waas's settings: a `waas.yaml`, or a directory holding one |
+| `file` | none | waas's settings: a `waas.yaml`, or a directory holding one; a repository has none |
 | `set` | none | settings over `waas.yaml`'s, one `path=value` a line, as `--set` takes them: `gitops.repo=acme/gitops` |
 | `registry` | none | the registry host docker signs in to, as `registry_username` (the actor) with `REGISTRY_PASSWORD`, else the job's token |
 | `offline` | `false` | plan from the services file alone, every service delivering |
@@ -77,9 +77,18 @@ The inputs of [`.github/workflows/delivery.yml`](../../.github/workflows/deliver
 
 The workflow runs `plan`, a `deliver` job per service that changes (each in the GitHub environment the plan names), then `notify`. Its jobs use the actions in [`templates/github`](../../templates/github): `plan`, `deliver` and `notify`, each a call of the CLI, for a copy of the workflow of your own. `setup-waas` installs the CLI that goes with its ref: a release's own at `@v1.2.3`, the latest at `@v1`, built from its checkout at a branch.
 
+## Settings
+
+waas's settings are the GitOps repository's `waas.yaml`, and, for what is needed to find it, `--set`. A CI with no inputs of its own gives them in the environment:
+
+| Variable | What it is |
+|---|---|
+| `WAAS_SET` | settings over `waas.yaml`'s, one `path=value` a line, as `--set` takes them, under the flags': `gitops.repo=acme/gitops`. GitLab's and plain shell's `set` |
+| `WAAS_FILE` | a settings file, or a directory holding one, when `-f` isn't given |
+
 ## GitLab variables
 
-The variables of [`templates/gitlab/delivery.yml`](../../templates/gitlab/delivery.yml) and [`templates/gitlab/deliver.yml`](../../templates/gitlab/deliver.yml). They are how the jobs run; what waas does is [`waas.yaml`](waas-file.md)'s, at the project's root (`gitops.repo`, `services.from`) and the GitOps repository's. Set them under `variables:` in `.gitlab-ci.yml`, or as the project's CI/CD variables; the secrets above are CI/CD variables, masked. On GitLab, the GitOps host is `$CI_SERVER_HOST` and its user `oauth2`, unless `waas.yaml` says otherwise.
+The variables of [`templates/gitlab/delivery.yml`](../../templates/gitlab/delivery.yml) and [`templates/gitlab/deliver.yml`](../../templates/gitlab/deliver.yml). They are how the jobs run, with `WAAS_SET` saying where the GitOps repository is; what waas does is [`waas.yaml`](waas-file.md)'s, at the project's root (`gitops.repo`, `services.from`) and the GitOps repository's. Set them under `variables:` in `.gitlab-ci.yml`, or as the project's CI/CD variables; the secrets above are CI/CD variables, masked. On GitLab, the GitOps host is `$CI_SERVER_HOST` and its user `oauth2`, unless `waas.yaml` says otherwise.
 
 | Variable | Default | What it is |
 |---|---|---|

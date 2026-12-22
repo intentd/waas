@@ -13,7 +13,7 @@ dashboards:
     url: https://metrics.acme.dev/deliveries
 deliver:
   # Every image signed with the Cloud KMS key, and its SBOM attested: kept in
-  # the registry, nothing in a public log. The policy's signing rule holds a
-  # repository's own waas.yaml to it.
+  # the registry, nothing in a public log. Signing is the platform's: a
+  # service repository has no waas.yaml to change it in.
   signing:
     key: gcpkms://projects/my-gcp-project/locations/global/keyRings/image-signing/cryptoKeys/images

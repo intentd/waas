@@ -10,8 +10,8 @@ Every command takes these two flags.
 
 | Flag | Default | What it is |
 |---|---|---|
-| `-f` | the working directory's | waas's settings: a `waas.yaml`, or a directory holding one |
-| `--set path=value` | | a field of `waas.yaml` by its dotted path, over the file's; repeat for more, the last winning |
+| `-f` | `$WAAS_FILE`, else none | waas's settings: a `waas.yaml`, or a directory holding one. A repository's working directory isn't read |
+| `--set path=value` | `$WAAS_SET`, one a line | a field of `waas.yaml` by its dotted path, over the file's; repeat for more, the last winning, and over `$WAAS_SET` |
 
 The value is YAML, so `true`, `3` and `[a, b]` are a boolean, a number and a list. Text that isn't valid YAML, such as `@here`, is taken as it is.
 
@@ -21,7 +21,7 @@ waas plan --set deliver.signing.key=gcpkms://projects/p/locations/l/keyRings/r/c
 waas notify --results results --set notify.mention=@here
 ```
 
-A path is checked as the file is, so `--set deliver.sign.key=…` is refused as an unknown field. What `--set` gives wins over the repository's `waas.yaml`, then the GitOps repository's, then the default.
+A path is checked as the file is, so `--set deliver.sign.key=…` is refused as an unknown field. What `--set` gives wins over a file given with `-f`, then the GitOps repository's `waas.yaml`, then the default.
 
 ## `waas validate`
 
@@ -29,7 +29,7 @@ A path is checked as the file is, so `--set deliver.sign.key=…` is refused as 
 waas validate [services file]
 ```
 
-Checks `waas.yaml` (`-f`, else the working directory's), what `--set` gives, and a services file: the one given, else the one `waas.yaml` names, else `services`. It lists everything wrong with them at once. `plan` and `deliver` check what they read too.
+Checks `waas.yaml` (`-f`), what `--set` gives, and a services file: the one given, else the one `waas.yaml` names, else `services`. It lists everything wrong with them at once. `plan` and `deliver` check what they read too.
 
 ## `waas plan`
 
