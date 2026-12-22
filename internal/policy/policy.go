@@ -171,7 +171,7 @@ type Blocked struct {
 type Exception struct {
 	Repository  string `json:"repository"`
 	Service     string `json:"service"`
-	Environment string `json:"environment,omitempty"`
+	Environment string `json:"environment"`
 	Rule        string `json:"rule"`
 	Reason      string `json:"reason"`
 	Until       string `json:"until"`

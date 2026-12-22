@@ -244,7 +244,43 @@ func parseExceptions(po object, f *File, configuredRules []string) []policy.Exce
 		exceptions = append(exceptions, x)
 	}
 
+	validateExceptionDuplicates(po, exceptions)
 	return exceptions
+}
+
+// exceptionIdentity uniquely identifies an exception by its repository,
+// service, environment and rule.
+type exceptionIdentity struct {
+	Repository  string
+	Service     string
+	Environment string
+	Rule        string
+}
+
+// validateExceptionDuplicates reports exceptions with duplicate identities.
+func validateExceptionDuplicates(po object, exceptions []policy.Exception) {
+	seen := make(map[exceptionIdentity]int)
+
+	for i, e := range exceptions {
+		if e.Repository == "" || e.Service == "" ||
+			e.Environment == "" || e.Rule == "" {
+			continue
+		}
+
+		id := exceptionIdentity{
+			Repository:  e.Repository,
+			Service:     e.Service,
+			Environment: e.Environment,
+			Rule:        e.Rule,
+		}
+
+		if first, ok := seen[id]; ok {
+			po.add("policy.exceptions[%d]: duplicate exception identity (first declared at policy.exceptions[%d])", i, first)
+			continue
+		}
+
+		seen[id] = i
+	}
 }
 
 // onViolation is the on_violation at key, one of policy.Values. An unquoted

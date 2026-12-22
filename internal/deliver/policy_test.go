@@ -139,11 +139,12 @@ func TestCheckPolicy_ExceptionRepository(t *testing.T) {
 			},
 			Exceptions: []policy.Exception{
 				{
-					Repository: "shop",
-					Service:    "api",
-					Rule:       policy.BaseImages,
-					Reason:     "migration",
-					Until:      "2027-03-31",
+					Repository:  "shop",
+					Service:     "api",
+					Rule:        policy.BaseImages,
+					Environment: "production",
+					Reason:      "migration",
+					Until:       "2027-03-31",
 				},
 			},
 		},
@@ -154,7 +155,16 @@ func TestCheckPolicy_ExceptionRepository(t *testing.T) {
 	}
 	p.Deliver = true
 
-	fs := CheckPolicy(p, t.TempDir(), time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC))
+	root := t.TempDir()
+	if err := os.WriteFile(
+		filepath.Join(root, "Dockerfile"),
+		[]byte("FROM node:20\n"),
+		0o600,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	fs := CheckPolicy(p, root, time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC))
 
 	if len(fs) != 1 {
 		t.Fatalf("got %d findings, want 1: %+v", len(fs), fs)

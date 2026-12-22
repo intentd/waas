@@ -144,9 +144,24 @@ func TestCheck_OnViolation(t *testing.T) {
 // An exception excuses its service through its until's day, then the
 // finding says it ended.
 func TestCheck_Exceptions(t *testing.T) {
-	p := &Policy{OnViolation: Deny, BaseImages: &BaseImageRule{Allow: []Allowed{{Image: "nginx"}}},
-		Exceptions: []Exception{{Service: "legacy", Rule: BaseImages, Reason: "migrating", Until: "2027-03-31"}}}
+	p := &Policy{
+		OnViolation: Deny,
+		BaseImages: &BaseImageRule{
+			Allow: []Allowed{{Image: "nginx"}},
+		},
+		Exceptions: []Exception{{
+			Repository:  "shop",
+			Service:     "legacy",
+			Environment: "production",
+			Rule:        BaseImages,
+			Reason:      "migrating",
+			Until:       "2027-03-31",
+		}},
+	}
+
 	s := subject("legacy", "production", "FROM node:20\n")
+	s.Repository = "shop"
+
 	if fs := p.Check(s, time.Date(2027, 3, 31, 23, 0, 0, 0, time.UTC)); len(fs) != 0 {
 		t.Errorf("on its last day: %+v", fs)
 	}
@@ -198,11 +213,12 @@ func TestScanFor(t *testing.T) {
 			IgnoreFiles:   map[string]string{"api": "security/api.trivyignore"},
 		},
 		Exceptions: []Exception{{
-			Repository: repo,
-			Service:    "legacy",
-			Rule:       ImageScan,
-			Reason:     "r",
-			Until:      "2027-06-30",
+			Repository:  repo,
+			Service:     "legacy",
+			Environment: "production",
+			Rule:        ImageScan,
+			Reason:      "r",
+			Until:       "2027-06-30",
 		}},
 	}
 

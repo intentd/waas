@@ -527,3 +527,78 @@ services:
 		})
 	}
 }
+
+func TestParse_DuplicateExceptions(t *testing.T) {
+	tests := []struct {
+		name       string
+		exceptions string
+		wantError  bool
+	}{
+		{
+			name: "same identity",
+			exceptions: `
+    - { repository: shop, service: api, environment: staging, rule: base_images, reason: migrating, until: 2027-03-31 }
+    - { repository: shop, service: api, environment: staging, rule: base_images, reason: migrating, until: 2027-03-31 }`,
+			wantError: true,
+		},
+		{
+			name: "different expiry",
+			exceptions: `
+    - { repository: shop, service: api, environment: staging, rule: base_images, reason: migrating, until: 2027-03-31 }
+    - { repository: shop, service: api, environment: staging, rule: base_images, reason: extended migration, until: 2027-06-30 }`,
+			wantError: true,
+		},
+		{
+			name: "different environment",
+			exceptions: `
+    - { repository: shop, service: api, environment: staging, rule: base_images, reason: migrating, until: 2027-03-31 }
+    - { repository: shop, service: api, environment: production, rule: base_images, reason: migrating, until: 2027-03-31 }`,
+		},
+		{
+			name: "different repository",
+			exceptions: `
+    - { repository: shop, service: api, environment: staging, rule: base_images, reason: migrating, until: 2027-03-31 }
+    - { repository: billing, service: api, environment: staging, rule: base_images, reason: migrating, until: 2027-03-31 }`,
+		},
+		{
+			name: "different rule",
+			exceptions: `
+    - { repository: shop, service: api, environment: staging, rule: base_images, reason: migrating, until: 2027-03-31 }
+    - { repository: shop, service: api, environment: staging, rule: image_scan, reason: migrating, until: 2027-03-31 }`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			raw := `
+metadata:
+  environments:
+    - name: staging
+      branch: dev
+    - name: production
+      branch: main
+repositories:
+  shop: {}
+  billing: {}
+policy:
+  base_images:
+    allow:
+      - image: nginx
+  image_scan: {}
+  exceptions:` + tt.exceptions + `
+services:
+  - { repository: shop, name: api }
+  - { repository: billing, name: api }
+`
+			_, err := Parse("s.yaml", []byte(raw))
+
+			if tt.wantError {
+				if err == nil || !strings.Contains(err.Error(), "duplicate exception identity") {
+					t.Errorf("expected duplicate exception error, got: %v", err)
+				}
+			} else if err != nil {
+				t.Errorf("unexpected error: %v", err)
+			}
+		})
+	}
+}
