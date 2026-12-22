@@ -8,7 +8,9 @@ import (
 
 // Subject is one service's delivery, as the policy checks it.
 type Subject struct {
-	// Service is its name in the services file, which exceptions name.
+	// Repository is the repository containing the service.
+	Repository string
+	// Service is its name in the services file, in Repository which exceptions name.
 	Service string
 	// Environment is where it delivers.
 	Environment string
@@ -54,7 +56,7 @@ func (p *Policy) rule(name string, r Rule, s Subject, now time.Time, violations 
 	if on == Off {
 		return nil
 	}
-	excused, ended := p.excused(s.Service, name, now)
+	excused, ended := p.excused(s.Repository, s.Service, s.Environment, name, now)
 	if excused {
 		return nil
 	}

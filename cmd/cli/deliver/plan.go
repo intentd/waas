@@ -107,7 +107,7 @@ func request(c ci.Context, p *services.Plan, e services.Entry, name string, s *c
 	if r.Tests, err = services.ParseTests(string(raw)); err != nil {
 		return r, err
 	}
-	r.Scan = p.Policy.ScanFor(name, r.Environment, time.Now())
+	r.Scan = p.Policy.ScanFor(r.Repository, name, r.Environment, time.Now())
 	from, err := e.PromotesFrom()
 	if err != nil {
 		return r, err

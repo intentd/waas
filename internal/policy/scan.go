@@ -50,7 +50,7 @@ type Scan struct {
 
 // ScanFor is how service's image is scanned in environment on today; nil
 // when the policy has no image_scan, it is off there, or service is excused.
-func (p *Policy) ScanFor(service, environment string, today time.Time) *Scan {
+func (p *Policy) ScanFor(repository, service, environment string, today time.Time) *Scan {
 	if p == nil || p.ImageScan == nil {
 		return nil
 	}
@@ -59,7 +59,7 @@ func (p *Policy) ScanFor(service, environment string, today time.Time) *Scan {
 	if on == Off {
 		return nil
 	}
-	excused, ended := p.excused(service, ImageScan, today)
+	excused, ended := p.excused(repository, service, environment, ImageScan, today)
 	if excused {
 		return nil
 	}

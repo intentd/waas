@@ -458,16 +458,27 @@ policy:
     services:
       payments: { on_violation: deny } # a service's own, in every environment
   exceptions:
-    - { service: legacy-api, rule: base_images, reason: "on .NET 6 until the migration", until: 2027-03-31 }
+    - { repository: shop, service: legacy-api, environment: staging, rule: base_images, reason: "on .NET 6 until the migration", until: 2027-03-31 }
 ```
 
 | Field | What it is |
 |---|---|
-| `on_violation` | What a violation does: `warn` reports it, `deny` stops the run, `off` doesn't check. Default `warn` |
-| `<rule>.on_violation` | The rule's own, over the policy's |
-| `<rule>.environments.<name>.on_violation` | The rule's in one environment, over the rule's |
-| `<rule>.services.<name>.on_violation` | The rule's for one service (its name in the file) in every environment, over its environment's: hold the services that must be clean to it while the others only warn |
-| `exceptions` | Services excused from a rule: `service` (its name in the file), `rule`, `reason` and `until` (YYYY-MM-DD; excused through that day), all required |
+| `on_violation` | What a violation does: `warn` reports it, `deny` stops the run, `off` disables the check. Default `warn` |
+| `<rule>.on_violation` | The rule's own setting, overriding the policy default |
+| `<rule>.environments.<name>.on_violation` | The rule's setting for one environment, overriding the rule's own setting |
+| `<rule>.services.<name>.on_violation` | The rule's setting for one service (its name in the file), across every environment, overriding the environment's setting. Use this to require certain services to be clean while others only warn |
+| `exceptions` | Services excused from a rule, identified by repository, service, environment and rule |
+| `exceptions[].repository` | Required repository containing the service |
+| `exceptions[].service` | Required service name as declared in that repository's services file |
+| `exceptions[].environment` | Required environment where the exception applies |
+| `exceptions[].rule` | Required rule the service is excused from |
+| `exceptions[].reason` | Required explanation for the exception |
+| `exceptions[].until` | Required expiry date (`YYYY-MM-DD`); the exception remains valid through that day |
+
+Exceptions are matched by repository, service, environment and rule. A service with the same name in another repository, or in another environment, is not covered.
+
+> [!TIP]
+> Exceptions are deliberately narrow: each entry applies to exactly one repository, one service, one environment and one rule.
 
 **`base_images`** is the images a service's Dockerfile may build from. `allow` lists the only ones it may, or `block` the ones it may not; set one, not both. Both name images the same way:
 

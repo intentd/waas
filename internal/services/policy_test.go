@@ -10,6 +10,11 @@ import (
 )
 
 const withPolicy = `
+metadata:
+  environments:
+    - name: staging
+      branch: dev
+      domain: shop-staging
 policy:
   on_violation: warn
   base_images:
@@ -22,7 +27,9 @@ policy:
     services:
       api: { on_violation: off }
   exceptions:
-    - { service: api, rule: base_images, reason: migrating, until: 2027-03-31 }
+    - { repository: shop, service: api, environment: staging, rule: base_images, reason: migrating, until: 2027-03-31 }
+repositories:
+  shop: {}
 services:
   - { repository: shop, name: api }
 `
@@ -33,14 +40,29 @@ func TestParse_Policy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	p := f.Policy
-	if p == nil || p.OnViolation != policy.Warn || p.BaseImages.OnViolation != policy.Deny ||
-		len(p.BaseImages.Allow) != 2 || p.BaseImages.Environments["staging"].OnViolation != policy.Warn ||
+	if p == nil ||
+		p.OnViolation != policy.Warn ||
+		p.BaseImages.OnViolation != policy.Deny ||
+		len(p.BaseImages.Allow) != 2 ||
+		p.BaseImages.Environments["staging"].OnViolation != policy.Warn ||
 		p.BaseImages.Services["api"].OnViolation != policy.Off {
 		t.Fatalf("policy: %+v", p)
 	}
-	if len(p.Exceptions) != 1 || p.Exceptions[0].Until != "2027-03-31" {
-		t.Errorf("exceptions: %+v", p.Exceptions)
+
+	if len(p.Exceptions) != 1 {
+		t.Fatalf("exceptions: %+v", p.Exceptions)
+	}
+
+	e := p.Exceptions[0]
+	if e.Repository != "shop" ||
+		e.Service != "api" ||
+		e.Environment != "staging" ||
+		e.Rule != policy.BaseImages ||
+		e.Reason != "migrating" ||
+		e.Until != "2027-03-31" {
+		t.Errorf("exception: %+v", e)
 	}
 }
 
@@ -48,6 +70,12 @@ func TestParse_Policy(t *testing.T) {
 // exceptions without what they need.
 func TestParse_PolicyProblems(t *testing.T) {
 	_, err := Parse("s.yaml", []byte(`
+metadata:
+  environments:
+    - name: staging
+      branch: dev
+repositories:
+  shop: {}
 policy:
   on_violation: block
   base_images:
@@ -60,17 +88,17 @@ policy:
     services:
       api: { on_violation: block }
   exceptions:
-    - { service: api, rule: base_image, until: next-year }
+    - { repository: shop, service: api, environment: staging, rule: base_image, reason: migration, until: next-year }
 services:
-  - { name: api }
+  - { repository: shop, name: api }
 `))
+
 	for _, want := range []string{
 		"policy.on_violation must be warn, deny, off",
 		`has a tag or digest`,
 		"~> is not used here",
 		"is missing its image",
 		"must be a rule: base_images",
-		"is missing its reason",
 		`"next-year" is not a date`,
 		"policy.image_scan.services.api.on_violation must be warn, deny, off",
 		"policy.image_scan.on_violation must be warn, deny, off",
@@ -79,10 +107,12 @@ services:
 			t.Errorf("want %q in:\n%v", want, err)
 		}
 	}
+
 	_, err = Parse("s.yaml", []byte("policy:\n  base_imagez: {}\nservices: [{name: api}]\n"))
 	if err == nil || !strings.Contains(err.Error(), `unknown field "base_imagez"`) {
 		t.Errorf("unknown field: %v", err)
 	}
+
 	_, err = Parse("s.yaml", []byte("policy:\n  base_images: { allow: [] }\nservices: [{name: api}]\n"))
 	if err == nil || !strings.Contains(err.Error(), "must list at least one image") {
 		t.Errorf("empty allow: %v", err)
@@ -96,7 +126,9 @@ func TestResolve_PolicyIsTheGitOpsRepositorys(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "shop.yaml"), []byte(withPolicy), 0o644); err != nil {
 		t.Fatal(err)
 	}
+
 	r := Request{Repository: "shop", Monorepo: true}
+
 	own, err := r.Reach(FromRepository, dir, "", true)
 	if err != nil {
 		t.Fatal(err)
@@ -104,6 +136,7 @@ func TestResolve_PolicyIsTheGitOpsRepositorys(t *testing.T) {
 	if _, err := Resolve(own); err == nil || !strings.Contains(err.Error(), "policy is the platform's") {
 		t.Errorf("from the repository: %v", err)
 	}
+
 	gitops, err := r.Reach(FromGitOps, dir, "", true)
 	if err != nil {
 		t.Fatal(err)
@@ -128,10 +161,16 @@ services: [{ name: api }]
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	s := f.Policy.ImageScan
-	if s.OnViolation != policy.Deny || s.Trivy != "v0.77.0" || len(s.Severity) != 1 || !s.IgnoreUnfixed || s.IgnoreFiles["api"] != "security/api.trivyignore.yaml" {
+	if s.OnViolation != policy.Deny ||
+		s.Trivy != "v0.77.0" ||
+		len(s.Severity) != 1 ||
+		!s.IgnoreUnfixed ||
+		s.IgnoreFiles["api"] != "security/api.trivyignore.yaml" {
 		t.Errorf("%+v", s)
 	}
+
 	_, err = Parse("s.yaml", []byte(`
 policy:
   image_scan:
@@ -140,7 +179,12 @@ policy:
     ignore_files: { api: ../outside }
 services: [{ name: api }]
 `))
-	for _, want := range []string{"must be a Trivy release", `"SEVERE" must be one of`, "must be a path in the GitOps repository"} {
+
+	for _, want := range []string{
+		"must be a Trivy release",
+		`"SEVERE" must be one of`,
+		"must be a path in the GitOps repository",
+	} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want %q in:\n%v", want, err)
 		}
@@ -349,5 +393,137 @@ services:
 	b = f.Policy.Blackout
 	if b == nil || b.Message != "" {
 		t.Errorf("blackout defaults: %+v", b)
+	}
+}
+
+func TestParse_Exceptions(t *testing.T) {
+	tests := []struct {
+		name            string
+		exception       string
+		wantProblems    []string
+		wantEnvironment string
+	}{
+		{
+			name:            "valid",
+			exception:       `{ repository: shop, service: api, environment: staging, rule: base_images, reason: migrating, until: 2027-03-31 }`,
+			wantEnvironment: "staging",
+		},
+		{
+			name:      "missing repository",
+			exception: `{ service: api, environment: staging, rule: base_images, reason: migrating, until: 2027-03-31 }`,
+			wantProblems: []string{
+				"is missing its repository",
+			},
+		},
+		{
+			name:      "unknown repository",
+			exception: `{ repository: shop-api, service: api, environment: staging, rule: base_images, reason: migrating, until: 2027-03-31 }`,
+			wantProblems: []string{
+				`repository: "shop-api" is not a repository`,
+				`service: "api" is not a service in repository "shop-api"`,
+			},
+		},
+		{
+			name:      "missing service",
+			exception: `{ repository: shop, environment: staging, rule: base_images, reason: migrating, until: 2027-03-31 }`,
+			wantProblems: []string{
+				"is missing its service",
+			},
+		},
+		{
+			name:      "unknown service",
+			exception: `{ repository: shop, service: unknown, environment: staging, rule: base_images, reason: migrating, until: 2027-03-31 }`,
+			wantProblems: []string{
+				`service: "unknown" is not a service in repository "shop"`,
+			},
+		},
+		{
+			name:      "missing environment",
+			exception: `{ repository: shop, service: api, rule: base_images, reason: migrating, until: 2027-03-31 }`,
+			wantProblems: []string{
+				"is missing its environment",
+			},
+		},
+		{
+			name:      "unknown environment",
+			exception: `{ repository: shop, service: api, environment: production, rule: base_images, reason: migrating, until: 2027-03-31 }`,
+			wantProblems: []string{
+				`environment: "production" is not an environment`,
+			},
+		},
+		{
+			name:      "unknown rule",
+			exception: `{ repository: shop, service: api, environment: staging, rule: unknown, reason: migrating, until: 2027-03-31 }`,
+			wantProblems: []string{
+				"must be a rule:",
+			},
+		},
+		{
+			name:      "unconfigured rule",
+			exception: `{ repository: shop, service: api, environment: staging, rule: image_scan, reason: migrating, until: 2027-03-31 }`,
+			wantProblems: []string{
+				`rule: "image_scan" is not configured in policy`,
+			},
+		},
+		{
+			name:      "missing reason",
+			exception: `{ repository: shop, service: api, environment: staging, rule: base_images, until: 2027-03-31 }`,
+			wantProblems: []string{
+				"is missing its reason",
+			},
+		},
+		{
+			name:      "invalid until",
+			exception: `{ repository: shop, service: api, environment: staging, rule: base_images, reason: migrating, until: tomorrow }`,
+			wantProblems: []string{
+				`until`,
+				`"tomorrow" is not a date`,
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			raw := `
+metadata:
+  environments:
+    - name: staging
+      branch: dev
+repositories:
+  shop: {}
+policy:
+  base_images:
+    allow:
+      - image: nginx
+  exceptions:
+    - ` + tt.exception + `
+services:
+  - { repository: shop, name: api }
+`
+			f, err := Parse("s.yaml", []byte(raw))
+
+			if len(tt.wantProblems) == 0 {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				if f.Policy == nil || len(f.Policy.Exceptions) != 1 {
+					t.Fatalf("expected one policy exception, got %#v", f.Policy)
+				}
+				if got := f.Policy.Exceptions[0].Environment; got != tt.wantEnvironment {
+					t.Errorf("environment = %q, want %q", got, tt.wantEnvironment)
+				}
+				return
+			}
+
+			if err == nil {
+				t.Fatal("expected validation error")
+			}
+
+			for _, want := range tt.wantProblems {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error = %v, want it to contain %q", err, want)
+				}
+			}
+		})
 	}
 }

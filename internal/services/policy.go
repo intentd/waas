@@ -11,14 +11,17 @@ import (
 // parsePolicy reads "policy", the platform's rules (package policy): each
 // on_violation one of policy.Values, each allowed image a reference without
 // a tag, each version a constraint, each environment and service an existing
-// name in this file, each exception naming a rule, with a reason and an
-// until date. nil when unset.
-func parsePolicy(root object, environments, services []string) *policy.Policy {
+// name in this file, each exception naming a configured rule, with a reason
+// and an until date. nil when unset.
+func parsePolicy(root object, f *File) *policy.Policy {
 	po, ok := root.Object("policy", "an object of rules")
 	if !ok {
 		return nil
 	}
+
+	environments, services := f.EnvironmentNames(), f.ServiceNames()
 	p := &policy.Policy{OnViolation: onViolation(po, "on_violation")}
+
 	if bo, ok := po.Object(policy.BaseImages, "an object: {allow: [...]} or {block: [...]}"); ok {
 		r := &policy.BaseImageRule{Rule: parseRule(bo, environments, services), ByDigest: bo.Bool("by_digest")}
 		for _, a := range bo.Objects("allow", "a list of images", "an object: {image: ..., version: ...}") {
@@ -53,6 +56,7 @@ func parsePolicy(root object, environments, services []string) *policy.Policy {
 		}
 		p.BaseImages = r
 	}
+
 	if so, ok := po.Object(policy.ImageScan, "an object: {on_violation: ...}"); ok {
 		p.ImageScan = parseImageScan(so, environments, services)
 	}
@@ -63,7 +67,7 @@ func parsePolicy(root object, environments, services []string) *policy.Policy {
 		p.DeliveryWindows = parseDeliveryWindow(dwo, environments, services)
 	}
 
-	p.Exceptions = parseExceptions(po, services)
+	p.Exceptions = parseExceptions(po, f, p.ConfiguredRules())
 	return p
 }
 
@@ -189,28 +193,50 @@ func parseRule(o object, environments, services []string) policy.Rule {
 }
 
 // parseExceptions parses and validates policy exceptions.
-func parseExceptions(po object, services []string) []policy.Exception {
+func parseExceptions(po object, f *File, configuredRules []string) []policy.Exception {
 	var exceptions []policy.Exception
 
-	for _, e := range po.Objects("exceptions", "a list", "an object: {service, rule, reason, until}") {
+	environments := f.EnvironmentNames()
+	repositories := f.RepositoryNames()
+
+	for _, e := range po.Objects("exceptions", "a list", "an object: {repository, service, environment, rule, reason, until}") {
 		x := policy.Exception{
-			Service: e.Text("service"),
-			Rule:    e.Text("rule"),
-			Reason:  e.Text("reason"),
-			Until:   e.Text("until"),
+			Repository:  e.Text("repository"),
+			Service:     e.Text("service"),
+			Environment: e.Text("environment"),
+			Rule:        e.Text("rule"),
+			Reason:      e.Text("reason"),
+			Until:       e.Text("until"),
+		}
+
+		if x.Repository == "" {
+			e.add("%s is missing its repository", e.At)
+		} else if !slices.Contains(repositories, x.Repository) {
+			e.add("%s: %q is not a repository: %v", e.path("repository"), x.Repository, repositories)
 		}
 
 		if x.Service == "" {
 			e.add("%s is missing its service", e.At)
-		} else if !slices.Contains(services, x.Service) {
-			e.add("%s: %q is not a service: %v", e.path("service"), x.Service, services)
+		} else if !f.HasService(x.Repository, x.Service) {
+			e.add("%s: %q is not a service in repository %q", e.path("service"), x.Service, x.Repository)
 		}
+
+		if x.Environment == "" {
+			e.add("%s is missing its environment", e.At)
+		} else if !slices.Contains(environments, x.Environment) {
+			e.add("%s: %q is not an environment: %v", e.path("environment"), x.Environment, environments)
+		}
+
 		if !slices.Contains(policy.Rules, x.Rule) {
 			e.add("%s must be a rule: %s", e.path("rule"), strings.Join(policy.Rules, ", "))
+		} else if !slices.Contains(configuredRules, x.Rule) {
+			e.add("%s: %q is not configured in policy", e.path("rule"), x.Rule)
 		}
+
 		if x.Reason == "" {
 			e.add("%s is missing its reason: why the service is excused", e.At)
 		}
+
 		if _, err := policy.ParseDate(x.Until); err != nil {
 			e.add("%s: %v; an exception ends", e.path("until"), err)
 		}
