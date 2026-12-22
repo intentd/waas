@@ -251,11 +251,11 @@ func (p *Policy) onViolation(r Rule, service, environment string) OnViolation {
 // matching exception, for the finding to report.
 func (p *Policy) excused(repository, service, environment, rule string, today time.Time) (ok bool, ended string) {
 	for _, e := range p.Exceptions {
-		if e.Repository != repository || e.Service != service || e.Rule != rule {
-			continue
-		}
-		if e.Environment != "" && e.Environment != environment {
-			continue
+		if e.Repository != repository ||
+			e.Service != service ||
+			e.Environment != environment ||
+			e.Rule != rule {
+				continue
 		}
 
 		// Until's day included: dates as YYYY-MM-DD compare as text.
