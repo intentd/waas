@@ -16,9 +16,13 @@ func TestDeliveryWindowRuleValidate(t *testing.T) {
 		{
 			name: "valid",
 			rule: &DeliveryWindowRule{
-				Schedule: "0 17 * * 1-5",
-				Duration: "2h",
-				Timezone: "Africa/Lagos",
+				Windows: DeliveryWindows{
+					{
+						Schedule: "0 17 * * 1-5",
+						Duration: "2h",
+						Timezone: "Africa/Lagos",
+					},
+				},
 			},
 		},
 		{
@@ -27,66 +31,21 @@ func TestDeliveryWindowRuleValidate(t *testing.T) {
 			wantErr: "",
 		},
 		{
-			name: "missing schedule",
-			rule: &DeliveryWindowRule{
-				Duration: "2h",
-			},
-			wantErr: "delivery_window.schedule is required",
+			name:    "no windows",
+			rule:    &DeliveryWindowRule{},
+			wantErr: "windows.windows must contain at least one delivery window",
 		},
 		{
-			name: "invalid schedule",
+			name: "invalid window",
 			rule: &DeliveryWindowRule{
-				Schedule: "invalid",
-				Duration: "2h",
+				Windows: DeliveryWindows{
+					{
+						Schedule: "invalid",
+						Duration: "2h",
+					},
+				},
 			},
-			wantErr: "delivery_window.schedule",
-		},
-		{
-			name: "missing duration",
-			rule: &DeliveryWindowRule{
-				Schedule: "0 17 * * 1-5",
-			},
-			wantErr: "delivery_window.duration is required",
-		},
-		{
-			name: "invalid duration",
-			rule: &DeliveryWindowRule{
-				Schedule: "0 17 * * 1-5",
-				Duration: "invalid",
-			},
-			wantErr: "delivery_window.duration",
-		},
-		{
-			name: "zero duration",
-			rule: &DeliveryWindowRule{
-				Schedule: "0 17 * * 1-5",
-				Duration: "0s",
-			},
-			wantErr: "delivery_window.duration must be greater than zero",
-		},
-		{
-			name: "negative duration",
-			rule: &DeliveryWindowRule{
-				Schedule: "0 17 * * 1-5",
-				Duration: "-1h",
-			},
-			wantErr: "delivery_window.duration must be greater than zero",
-		},
-		{
-			name: "invalid time zone",
-			rule: &DeliveryWindowRule{
-				Schedule: "0 17 * * 1-5",
-				Duration: "2h",
-				Timezone: "Invalid/Zone",
-			},
-			wantErr: "delivery_window.timezone",
-		},
-		{
-			name: "UTC default",
-			rule: &DeliveryWindowRule{
-				Schedule: "0 17 * * 1-5",
-				Duration: "2h",
-			},
+			wantErr: "windows[0]: schedule",
 		},
 	}
 
@@ -111,14 +70,126 @@ func TestDeliveryWindowRuleValidate(t *testing.T) {
 	}
 }
 
-func TestDeliveryWindowRuleCheck(t *testing.T) {
+func TestDeliveryWindowsValidate(t *testing.T) {
+	tests := []struct {
+		name    string
+		windows DeliveryWindows
+		wantErr string
+	}{
+		{
+			name: "valid",
+			windows: DeliveryWindows{
+				{
+					Schedule: "0 17 * * 1-5",
+					Duration: "2h",
+					Timezone: "Africa/Lagos",
+				},
+				{
+					Schedule: "0 9 * * 6",
+					Duration: "3h",
+				},
+			},
+		},
+		{
+			name: "missing schedule",
+			windows: DeliveryWindows{
+				{Duration: "2h"},
+			},
+			wantErr: "windows[0]: schedule is required",
+		},
+		{
+			name: "invalid schedule",
+			windows: DeliveryWindows{
+				{Schedule: "invalid", Duration: "2h"},
+			},
+			wantErr: "windows[0]: schedule",
+		},
+		{
+			name: "missing duration",
+			windows: DeliveryWindows{
+				{Schedule: "0 17 * * 1-5"},
+			},
+			wantErr: "windows[0]: duration is required",
+		},
+		{
+			name: "invalid duration",
+			windows: DeliveryWindows{
+				{Schedule: "0 17 * * 1-5", Duration: "invalid"},
+			},
+			wantErr: "windows[0]: duration",
+		},
+		{
+			name: "zero duration",
+			windows: DeliveryWindows{
+				{Schedule: "0 17 * * 1-5", Duration: "0s"},
+			},
+			wantErr: "windows[0]: duration must be greater than zero",
+		},
+		{
+			name: "negative duration",
+			windows: DeliveryWindows{
+				{Schedule: "0 17 * * 1-5", Duration: "-1h"},
+			},
+			wantErr: "windows[0]: duration must be greater than zero",
+		},
+		{
+			name: "invalid time zone",
+			windows: DeliveryWindows{
+				{
+					Schedule: "0 17 * * 1-5",
+					Duration: "2h",
+					Timezone: "Invalid/Zone",
+				},
+			},
+			wantErr: "windows[0]: timezone",
+		},
+		{
+			name: "invalid second window",
+			windows: DeliveryWindows{
+				{
+					Schedule: "0 17 * * 1-5",
+					Duration: "2h",
+				},
+				{
+					Schedule: "invalid",
+					Duration: "2h",
+				},
+			},
+			wantErr: "windows[1]: schedule",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.windows.Validate()
+
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Validate() error = %v, want nil", err)
+				}
+				return
+			}
+
+			if err == nil {
+				t.Fatalf("Validate() error = nil, want error containing %q", tt.wantErr)
+			}
+			if !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("Validate() error = %q, want it to contain %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestDeliveryWindowsCheck(t *testing.T) {
 	// Monday, 17:00 UTC.
 	start := time.Date(2025, time.January, 6, 17, 0, 0, 0, time.UTC)
 
-	rule := &DeliveryWindowRule{
-		Schedule: "0 17 * * 1-5",
-		Duration: "2h",
-		Timezone: "UTC",
+	windows := DeliveryWindows{
+		{
+			Schedule: "0 17 * * 1-5",
+			Duration: "2h",
+			Timezone: "UTC",
+		},
 	}
 
 	tests := []struct {
@@ -165,100 +236,155 @@ func TestDeliveryWindowRuleCheck(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			findings := rule.check(tt.now)
+			findings := windows.Check(tt.now)
 
 			if tt.wantErr && len(findings) == 0 {
-				t.Fatal("check() returned no findings, want a finding")
+				t.Fatal("Check() returned no findings, want a finding")
 			}
 			if !tt.wantErr && len(findings) != 0 {
-				t.Fatalf("check() returned findings %v, want none", findings)
+				t.Fatalf("Check() returned findings %v, want none", findings)
 			}
 		})
 	}
 }
 
-func TestDeliveryWindowRuleCheckDefaultsToUTC(t *testing.T) {
-	rule := &DeliveryWindowRule{
-		Schedule: "0 17 * * 1-5",
-		Duration: "2h",
+func TestDeliveryWindowsCheckDefaultsToUTC(t *testing.T) {
+	windows := DeliveryWindows{
+		{
+			Schedule: "0 17 * * 1-5",
+			Duration: "2h",
+		},
 	}
 
 	// 20:00 at UTC+3 is 17:00 UTC.
 	now := time.Date(2025, time.January, 6, 20, 0, 0, 0, time.FixedZone("offset", 3*60*60))
 
-	if findings := rule.check(now); len(findings) != 0 {
-		t.Fatalf("check() returned findings %v, want none", findings)
+	if findings := windows.Check(now); len(findings) != 0 {
+		t.Fatalf("Check() returned findings %v, want none", findings)
 	}
 }
 
-func TestDeliveryWindowRuleCheckInvalidRule(t *testing.T) {
+func TestDeliveryWindowsCheckInvalidWindow(t *testing.T) {
 	tests := []struct {
-		name string
-		rule *DeliveryWindowRule
+		name    string
+		windows DeliveryWindows
 	}{
 		{
 			name: "invalid time zone",
-			rule: &DeliveryWindowRule{
-				Schedule: "0 17 * * 1-5",
-				Duration: "2h",
-				Timezone: "Invalid/Zone",
+			windows: DeliveryWindows{
+				{
+					Schedule: "0 17 * * 1-5",
+					Duration: "2h",
+					Timezone: "Invalid/Zone",
+				},
 			},
 		},
 		{
 			name: "invalid duration",
-			rule: &DeliveryWindowRule{
-				Schedule: "0 17 * * 1-5",
-				Duration: "invalid",
+			windows: DeliveryWindows{
+				{
+					Schedule: "0 17 * * 1-5",
+					Duration: "invalid",
+				},
 			},
 		},
 		{
 			name: "invalid schedule",
-			rule: &DeliveryWindowRule{
-				Schedule: "invalid",
-				Duration: "2h",
+			windows: DeliveryWindows{
+				{
+					Schedule: "invalid",
+					Duration: "2h",
+				},
 			},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			findings := tt.rule.check(time.Now())
+			findings := tt.windows.Check(time.Now())
 			if len(findings) == 0 {
-				t.Fatal("check() returned no findings, want a finding")
+				t.Fatal("Check() returned no findings, want a finding")
 			}
 		})
 	}
 }
 
-func TestDeliveryWindowRuleCheckOverlappingWindows(t *testing.T) {
-	// Every hour, each window lasts 90 minutes.
-	rule := &DeliveryWindowRule{
-		Schedule: "0 * * * *",
-		Duration: "90m",
-		Timezone: "UTC",
+func TestDeliveryWindowsCheckMultipleWindows(t *testing.T) {
+	// Monday, 17:00 UTC.
+	now := time.Date(2025, time.January, 6, 17, 30, 0, 0, time.UTC)
+
+	windows := DeliveryWindows{
+		{
+			Schedule: "0 9 * * 1-5",
+			Duration: "2h",
+			Timezone: "UTC",
+		},
+		{
+			Schedule: "0 17 * * 1-5",
+			Duration: "2h",
+			Timezone: "UTC",
+		},
 	}
 
-	// At 12:15, the 11:00 window is still open (until 12:30),
-	// even though the 10:00 window has expired (at 11:30).
-	now := time.Date(2025, time.January, 6, 12, 15, 0, 0, time.UTC)
-
-	if findings := rule.check(now); len(findings) != 0 {
-		t.Fatalf("check() returned findings %v, want none", findings)
+	if findings := windows.Check(now); len(findings) != 0 {
+		t.Fatalf("Check() returned findings %v, want none", findings)
 	}
 }
 
-func TestDeliveryWindowRuleCheckMessage(t *testing.T) {
-	rule := &DeliveryWindowRule{
-		Schedule: "0 17 * * 1-5",
-		Duration: "2h",
-		Timezone: "UTC",
-		Message:  "Production is in maintenance.",
+func TestDeliveryWindowsCheckOverlappingWindows(t *testing.T) {
+	// Every hour, each window lasts 90 minutes.
+	windows := DeliveryWindows{
+		{
+			Schedule: "0 * * * *",
+			Duration: "90m",
+			Timezone: "UTC",
+		},
 	}
 
-	got := rule.check(time.Date(2026, 12, 18, 16, 0, 0, 0, time.UTC))
+	// At 12:15, the 11:00 window is still open.
+	now := time.Date(2025, time.January, 6, 12, 15, 0, 0, time.UTC)
+
+	if findings := windows.Check(now); len(findings) != 0 {
+		t.Fatalf("Check() returned findings %v, want none", findings)
+	}
+}
+
+func TestDeliveryWindowsCheckMessage(t *testing.T) {
+	windows := DeliveryWindows{
+		{
+			Schedule: "0 17 * * 1-5",
+			Duration: "2h",
+			Timezone: "UTC",
+			Message:  "Production is in maintenance.",
+		},
+	}
+
+	got := windows.Check(time.Date(2026, 12, 18, 16, 0, 0, 0, time.UTC))
 
 	want := []string{"Production is in maintenance."}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("check() = %v, want %v", got, want)
+		t.Fatalf("Check() = %v, want %v", got, want)
+	}
+}
+
+func TestDeliveryWindowsCheckReturnsOpenWhenAnyWindowIsOpen(t *testing.T) {
+	windows := DeliveryWindows{
+		{
+			Schedule: "0 9 * * 1-5",
+			Duration: "2h",
+			Timezone: "UTC",
+		},
+		{
+			Schedule: "0 17 * * 1-5",
+			Duration: "2h",
+			Timezone: "UTC",
+		},
+	}
+
+	// Monday, 17:30 UTC. The first window is closed, the second is open.
+	now := time.Date(2025, time.January, 6, 17, 30, 0, 0, time.UTC)
+
+	if findings := windows.Check(now); len(findings) != 0 {
+		t.Fatalf("Check() returned findings %v, want none", findings)
 	}
 }

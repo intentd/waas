@@ -147,15 +147,20 @@ services: [{ name: api }]
 	}
 }
 
-func TestParse_DeliveryWindow(t *testing.T) {
+func TestParse_DeliveryWindows(t *testing.T) {
 	f, err := Parse("s.yaml", []byte(`
 policy:
-  delivery_window:
-    schedule: "0 17 * * 1-5"
-    duration: 2h
-    timezone: Europe/London
-    message: "Production maintenance window."
+  delivery_windows:
     on_violation: deny
+    windows:
+      - schedule: "0 17 * * 1-5"
+        duration: 2h
+        timezone: Europe/London
+        message: "Weekday production window."
+      - schedule: "0 9 * * 6"
+        duration: 3h
+        timezone: Europe/London
+        message: "Saturday production window."
 services:
   - { name: api }
 `))
@@ -163,31 +168,49 @@ services:
 		t.Fatal(err)
 	}
 
-	w := f.Policy.DeliveryWindow
-	if w == nil ||
-		w.OnViolation != policy.Deny ||
-		w.Schedule != "0 17 * * 1-5" ||
-		w.Duration != "2h" ||
-		w.Timezone != "Europe/London" ||
-		w.Message != "Production maintenance window." {
-		t.Fatalf("delivery_window: %+v", w)
+	w := f.Policy.DeliveryWindows
+	if w == nil || w.OnViolation != policy.Deny || len(w.Windows) != 2 {
+		t.Fatalf("delivery windows: %+v", w)
+	}
+
+	first := w.Windows[0]
+	if first.Schedule != "0 17 * * 1-5" ||
+		first.Duration != "2h" ||
+		first.Timezone != "Europe/London" ||
+		first.Message != "Weekday production window." {
+		t.Errorf("first window: %+v", first)
+	}
+
+	second := w.Windows[1]
+	if second.Schedule != "0 9 * * 6" ||
+		second.Duration != "3h" ||
+		second.Timezone != "Europe/London" ||
+		second.Message != "Saturday production window." {
+		t.Errorf("second window: %+v", second)
 	}
 
 	// Optional fields default as expected.
 	f, err = Parse("s.yaml", []byte(`
 policy:
-  delivery_window:
-    schedule: "0 17 * * 1-5"
-    duration: 2h
+  delivery_windows:
+    windows:
+      - schedule: "0 17 * * 1-5"
+        duration: 2h
 services:
   - { name: api }
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
-	w = f.Policy.DeliveryWindow
-	if w == nil || w.Timezone != "" || w.Message != "" {
-		t.Errorf("delivery_window defaults: %+v", w)
+
+	w = f.Policy.DeliveryWindows
+	if w == nil || len(w.Windows) != 1 {
+		t.Fatalf("delivery windows defaults: %+v", w)
+	}
+
+	first = w.Windows[0]
+	if first.Timezone != "" || first.Message != "" {
+		t.Errorf("window defaults: %+v", first)
 	}
 }
 
@@ -198,39 +221,71 @@ func TestParse_DeliveryWindowProblems(t *testing.T) {
 		want string
 	}{
 		{
+			name: "missing windows",
+			rule: `on_violation: deny`,
+			want: "policy.delivery_windows: windows.windows must contain at least one delivery window",
+		},
+		{
+			name: "empty windows",
+			rule: `windows: []`,
+			want: "policy.delivery_windows: windows.windows must contain at least one delivery window",
+		},
+		{
 			name: "missing schedule",
-			rule: `duration: 2h`,
-			want: "delivery_window.schedule is required",
+			rule: `windows:
+      - duration: 2h`,
+			want: "windows[0]: schedule is required",
 		},
 		{
 			name: "invalid schedule",
-			rule: `schedule: "not-a-cron"
-    duration: 2h`,
-			want: "delivery_window.schedule",
+			rule: `windows:
+      - schedule: "not-a-cron"
+        duration: 2h`,
+			want: "windows[0]: schedule",
 		},
 		{
 			name: "missing duration",
-			rule: `schedule: "0 17 * * 1-5"`,
-			want: "delivery_window.duration is required",
+			rule: `windows:
+      - schedule: "0 17 * * 1-5"`,
+			want: "windows[0]: duration is required",
 		},
 		{
 			name: "invalid duration",
-			rule: `schedule: "0 17 * * 1-5"
-    duration: someday`,
-			want: "delivery_window.duration",
+			rule: `windows:
+      - schedule: "0 17 * * 1-5"
+        duration: someday`,
+			want: "windows[0]: duration",
 		},
 		{
 			name: "zero duration",
-			rule: `schedule: "0 17 * * 1-5"
-    duration: 0s`,
-			want: "delivery_window.duration must be greater than zero",
+			rule: `windows:
+      - schedule: "0 17 * * 1-5"
+        duration: 0s`,
+			want: "windows[0]: duration must be greater than zero",
+		},
+		{
+			name: "negative duration",
+			rule: `windows:
+      - schedule: "0 17 * * 1-5"
+        duration: -1h`,
+			want: "windows[0]: duration must be greater than zero",
 		},
 		{
 			name: "invalid timezone",
-			rule: `schedule: "0 17 * * 1-5"
-    duration: 2h
-    timezone: Invalid/Timezone`,
-			want: "delivery_window.timezone",
+			rule: `windows:
+      - schedule: "0 17 * * 1-5"
+        duration: 2h
+        timezone: Invalid/Timezone`,
+			want: "windows[0]: timezone",
+		},
+		{
+			name: "invalid second window",
+			rule: `windows:
+      - schedule: "0 17 * * 1-5"
+        duration: 2h
+      - schedule: "not-a-cron"
+        duration: 2h`,
+			want: "windows[1]: schedule",
 		},
 	}
 
@@ -238,7 +293,7 @@ func TestParse_DeliveryWindowProblems(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := Parse("s.yaml", []byte(`
 policy:
-  delivery_window:
+  delivery_windows:
     `+tt.rule+`
 services:
   - { name: api }
