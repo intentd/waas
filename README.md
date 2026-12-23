@@ -20,9 +20,7 @@ The platform decides how that happens, once. A service's repository only says wh
 
 ## Quick start
 
-You need a container registry to push images to, and a Git repository where waas writes their tags (the GitOps repository). If something else writes a service's tag, set `write: false` and waas stops after publishing the image. When no service writes, `plan` needs no `GIT_TOKEN` or `ARTIFACT_REGISTRY`, so waas also works as one uniform build, test and publish step.
-
-If a GitOps controller such as Argo CD or Flux watches that repository, it syncs the change to your cluster.
+You need a container registry to push images to, and a Git repository where waas writes their tags (the GitOps repository).
 
 **1. Describe your services** in the GitOps repository, at `services/services.yaml`:
 
@@ -39,7 +37,7 @@ services:
   - { repository: shop-api, name: api }
 ```
 
-A repository's own file in the GitOps repository, such as `services/shop.yaml`, is read before the catalog.
+A repository's own file in the GitOps repository, such as `services/shop.yaml`, is read (if it exists) before the catalog.
 
 **2. Give the service repository two secrets:** `GIT_TOKEN`, which reads and pushes the GitOps repository, and `ARTIFACT_REGISTRY`, where images go (`ghcr.io/acme`). See [secrets](docs/reference/environment.md#secrets) to read them from Vault or a secret manager.
 
@@ -68,6 +66,11 @@ Push to `dev`, and `api` is built and its tag written to `api-shop-staging`. Mer
 
 Using GitLab or something else? See [other CIs](#other-cis).
 
+> [!TIP]
+> - If another system manages a service's tag, set write: false. waas will stop after publishing the image.
+> - When no service writes, `plan` needs no `GIT_TOKEN` or `ARTIFACT_REGISTRY`, so waas also works as one uniform build, test and publish step.
+> - If a GitOps controller such as Argo CD or Flux watches that repository, it syncs the change to your cluster.
+
 ## How it works
 
 ```console
@@ -78,7 +81,6 @@ waas notify --results results                                           # option
 
 - **[Plan](docs/reference/cli.md#waas-plan)** decides what each service should do: nothing, promote, build or import. It checks configuration, policy and permissions first.
 - **[Deliver](docs/reference/cli.md#waas-deliver)** does it, one service at a time: build or copy the image, test, push, sign, attest its SBOM, then write its tag.
-- **[Build](docs/reference/cli.md#waas-build)** runs a delivery's tests, build and scan, publishing nothing, such as on a pull request.
 - **[Notify](docs/reference/cli.md#waas-notify)** sends one Slack summary of the run.
 
 Each command hands the next a file, so each can run in its own job. Your CI only decides when.

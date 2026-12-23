@@ -123,6 +123,9 @@ func Resolve(r Request) (*Matrix, error) {
 	for _, e := range picked {
 		m.All = append(m.All, f.WithDefaults(e))
 	}
+	if err := checkNeedsCycles(m.All); err != nil {
+		return nil, err
+	}
 	m.Routes = f.EnvironmentsFor(r.Repository)
 	if len(m.Routes) == 0 {
 		m.Routes = defaultRoutes()

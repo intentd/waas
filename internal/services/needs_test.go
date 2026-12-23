@@ -185,6 +185,34 @@ services:
 	}
 }
 
+func TestParse_NeedsWrites_RepositoryDisablesPullRequest(t *testing.T) {
+	yaml := `
+metadata:
+  default_environments: [development, staging, production]
+  environments:
+    - name: staging
+      branch: dev
+    - name: production
+      branch: main
+      pull_request: {}
+
+repositories:
+  payments:
+    pull_request: false
+
+services:
+  - name: api
+    repository: payments
+  - name: web
+    repository: payments
+    needs: [api]
+`
+
+	if _, err := Parse("s.yaml", []byte(yaml)); err != nil {
+		t.Fatalf("Parse() error = %v, want nil", err)
+	}
+}
+
 func TestNeedsCycles(t *testing.T) {
 	_, err := Parse("services.yaml", []byte(`
 repositories:

@@ -40,6 +40,8 @@ type File struct {
 	Path string
 	// Services are the entries, in file order.
 	Services Entries
+	// effectiveServices are services with repository defaults applied.
+	effectiveServices Entries
 	// Repositories are each repository's defaults, fields as an entry has.
 	Repositories map[string]Entry
 	// DefaultEnvironments is metadata.default_environments, or

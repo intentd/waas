@@ -22,13 +22,13 @@ import (
 func checkNeeds(f *File, root object) {
 	// Index services by repository and name. Service names are not
 	// necessarily unique across repositories.
-	byRepository := make(map[string]Entry, len(f.Services))
-	for _, service := range f.Services {
+	byRepository := make(map[string]Entry, len(f.effectiveServices))
+	for _, service := range f.effectiveServices {
 		key := service.Repository() + "\x00" + service.Name()
 		byRepository[key] = service
 	}
 
-	for i, service := range f.Services {
+	for i, service := range f.effectiveServices {
 		needs, errs := service.Needs()
 		at := fmt.Sprintf("services[%d].needs", i)
 
@@ -49,9 +49,11 @@ func checkNeeds(f *File, root object) {
 		}
 
 		checkNeedsRepo(f, root, needs, service, byRepository, repository, at)
-
 		checkNeedsDuration(root, at+".timeout", needs.Timeout)
-		checkNeedsCycles(f, root, byRepository)
+	}
+
+	if err := checkNeedsCycles(f.effectiveServices); err != nil {
+		root.add("needs: %v", err)
 	}
 }
 
@@ -155,43 +157,73 @@ func checkNeedsDuration(root object, at, value string) {
 	}
 }
 
-// checkNeedsCycles reports dependencies that lead back to their own service,
-// which would each wait until the timeout. Self-dependencies and unknown
-// names are reported by checkNeedsRepo.
-func checkNeedsCycles(f *File, root object, byRepository map[string]Entry) {
+// checkNeedsCycles reports dependency cycles in the effective service
+// entries. Entries must include repository defaults and any repository block
+// overrides so that all declared dependencies are visible.
+func checkNeedsCycles(entries Entries) error {
 	const visiting, visited = 1, 2
+
+	byRepository := make(map[string]Entry, len(entries))
+	for _, service := range entries {
+		key := service.Repository() + "\x00" + service.Name()
+		byRepository[key] = service
+	}
+
 	state := make(map[string]int, len(byRepository))
 	var path []string
 
-	var visit func(repository, name string)
-	visit = func(repository, name string) {
+	var visit func(repository, name string) error
+	visit = func(repository, name string) error {
 		key := repository + "\x00" + name
+
 		switch state[key] {
 		case visited:
-			return
+			return nil
 		case visiting:
-			cycle := append(slices.Clone(path[slices.Index(path, name):]), name)
-			root.add("needs: repository %q has a dependency cycle: %s", repository, strings.Join(cycle, " → "))
-			return
+			start := slices.Index(path, key)
+			cycle := append(slices.Clone(path[start:]), key)
+
+			names := make([]string, 0, len(cycle))
+			for _, item := range cycle {
+				names = append(names, strings.TrimPrefix(item, repository+"\x00"))
+			}
+
+			return fmt.Errorf(
+				"repository %q has a dependency cycle: %s",
+				repository,
+				strings.Join(names, " → "),
+			)
 		}
 
 		state[key] = visiting
-		path = append(path, name)
+		path = append(path, key)
 
-		if needs, _ := byRepository[key].Needs(); needs != nil {
-			for _, dep := range slices.Sorted(slices.Values(needs.Dependencies)) {
-				if _, ok := byRepository[repository+"\x00"+dep]; ok && dep != name {
-					visit(repository, dep)
+		service := byRepository[key]
+		if needs, errs := service.Needs(); len(errs) == 0 && needs != nil {
+			dependencies := slices.Clone(needs.Dependencies)
+			slices.Sort(dependencies)
+
+			for _, dep := range dependencies {
+				depKey := repository + "\x00" + dep
+				if _, ok := byRepository[depKey]; !ok {
+					continue
+				}
+				if err := visit(repository, dep); err != nil {
+					return err
 				}
 			}
 		}
 
 		path = path[:len(path)-1]
 		state[key] = visited
+		return nil
 	}
 
-	// File order keeps the errors deterministic.
-	for _, service := range f.Services {
-		visit(service.Repository(), service.Name())
+	for _, service := range entries {
+		if err := visit(service.Repository(), service.Name()); err != nil {
+			return err
+		}
 	}
+
+	return nil
 }

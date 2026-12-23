@@ -117,6 +117,10 @@ func Parse(path string, raw []byte) (*File, error) {
 	if repos := parseRepositories(root); repos != nil {
 		f.Repositories = repos
 	}
+	f.effectiveServices = make(Entries, 0, len(f.Services))
+	for _, e := range f.Services {
+		f.effectiveServices = append(f.effectiveServices, f.WithDefaults(e))
+	}
 	f.Policy = parsePolicy(root, f)
 	checkPromotions(f, root)
 	checkNeeds(f, root)
