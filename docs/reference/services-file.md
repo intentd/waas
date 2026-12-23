@@ -56,7 +56,17 @@ services:
   - { repository: shop, name: storefront, environments: [staging] }
 ```
 
-A service is the platform's entry with the repository's laid over it. What a repository may set is how an image is made: `name`, `project`, `build`, `tests`, `image`, `verify`, `needs`, `description`, `notes`, `maintainer`, `requires` and `extra`. What the platform sets stays its own, and the repository setting it is an error that says where it belongs: `repository`, `environments`, `values`, `registry`, `pull_request`, `promote` and `write`, and the `metadata`, `repositories` and `policy` blocks. A service the platform hasn't registered for the repository is refused, so one repository can't write another's tag. The block is optional: without it the platform's entries deliver as they are.
+`defaults` is what every service of the repository has in common, for a monorepo: `project`, `build` and `tests`. A service takes the defaults, then its own over them: `build.paths` add up, so a repository lists the files every service is built from once, and each service its own; `tests` merge by name.
+
+```yaml
+defaults:
+  build: { paths: [Dockerfile, package.json, libs] }
+services:
+  - { name: booking, build: { paths: [apps/booking] } }
+  - { name: admin, build: { paths: [apps/admin] } }
+```
+
+A service is the platform's entry with the repository's laid over it: the platform's `repositories` defaults, then the entry, then the block's `defaults`, then the service's own. What a repository may set is how an image is made: `name`, `project`, `build`, `tests`, `image`, `verify`, `needs`, `description`, `notes`, `maintainer`, `requires` and `extra`. What the platform sets stays its own, and the repository setting it is an error that says where it belongs: `repository`, `environments`, `values`, `registry`, `pull_request`, `promote` and `write`, and the `metadata`, `repositories` and `policy` blocks. A service the platform hasn't registered for the repository is refused, so one repository can't write another's tag. The block is optional: without it the platform's entries deliver as they are. `waas validate` checks it on its own, without the platform's file.
 
 `plan` reads the block of the repository it runs in, and `plan --build` the pull request's. It is read only when the platform's file is in the GitOps repository.
 

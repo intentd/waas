@@ -33,6 +33,9 @@ type Request struct {
 	// Local is the repository's own block of services, a file at this path:
 	// "" for none.
 	Local string
+	// Whole is every service of the platform's catalog, of every repository:
+	// planning from the GitOps repository itself, with no repository named.
+	Whole bool
 	// Signing is how images are signed, from waas.yaml; nil, not at all.
 	Signing *Signing
 }
@@ -74,9 +77,15 @@ func Resolve(r Request) (*Matrix, error) {
 	if r.ByName {
 		return r.byName(), nil
 	}
-	f, err := Load(r.File)
+	file := r.File
+	if r.Whole {
+		file = r.Catalog // every service in it, of every repository
+	}
+	f, err := Load(file)
 	fromCatalog := false
-	if IsNotExist(err) {
+	if r.Whole && IsNotExist(err) {
+		return nil, fmt.Errorf("no catalog at %s to plan whole: set services.file for a services file", r.shown(file))
+	} else if IsNotExist(err) {
 		switch {
 		case r.Catalog != "" && inCatalog(r.Catalog, r.Repository, r.Service):
 			if f, err = Load(r.Catalog); err != nil {

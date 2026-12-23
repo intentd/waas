@@ -124,3 +124,54 @@ services:
 		t.Errorf("a bad date: %v", err)
 	}
 }
+
+// A block's defaults are what every service has in common: build.paths add up
+// from the defaults to the service's own, tests merge by name.
+func TestBlock_Defaults(t *testing.T) {
+	m, err := resolveBlock(t, `
+defaults:
+  build: { paths: [Dockerfile, libs] }
+  tests: [ { name: lint, run: make lint } ]
+services:
+  - { name: api, build: { paths: [apps/api] }, tests: [ { name: unit, run: dotnet test } ] }
+  - { name: web }
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := func(e Entry) []any { return pathsOf(e) }
+	if got := paths(m.All[0]); len(got) != 3 || got[0] != "Dockerfile" || got[2] != "apps/api" {
+		t.Errorf("api's paths: %v", got)
+	}
+	if got := paths(m.All[1]); len(got) != 2 || got[1] != "libs" {
+		t.Errorf("web, with no block entry of its own, takes the defaults: %v", got)
+	}
+	if got := TestsOf(m.All[0]); len(got) != 2 {
+		t.Errorf("api's tests: %v", got)
+	}
+}
+
+func TestBlock_DefaultsRefused(t *testing.T) {
+	for name, tc := range map[string]struct{ block, want string }{
+		"the platform's": {"defaults:\n  registry: docker.io/x\nservices:\n  - { name: api }\n", "registry"},
+		"needs":          {"defaults:\n  needs: [api]\nservices:\n  - { name: api }\n", "needs"},
+		"a bad path":     {"defaults:\n  build: { paths: 3 }\nservices:\n  - { name: api }\n", "expected a list"},
+	} {
+		if _, err := resolveBlock(t, tc.block); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", name, err, tc.want)
+		}
+	}
+}
+
+func TestValidateBlock(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"ok/services.yaml":  "defaults: { build: { paths: [libs] } }\nservices:\n  - { name: api }\n  - { name: web }\n",
+		"bad/services.yaml": "services:\n  - { name: api, registry: docker.io/x }\n",
+	})
+	if _, n, err := ValidateBlock(filepath.Join(dir, "ok/services")); err != nil || n != 2 {
+		t.Errorf("a block: %d, %v", n, err)
+	}
+	if _, _, err := ValidateBlock(filepath.Join(dir, "bad/services")); err == nil || !strings.Contains(err.Error(), "registry is the platform's") {
+		t.Errorf("a platform field: %v", err)
+	}
+}

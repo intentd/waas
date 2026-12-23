@@ -52,7 +52,7 @@ func (r Request) Reach(from, base, dir string, reachable bool) (Request, error) 
 	if from == FromGitOps {
 		r.Root = base
 	}
-	if r.File == "" {
+	if r.File == "" && !r.Whole {
 		r.File = r.Repository
 	}
 	r.File, r.Catalog = under(dir, r.File), under(dir, r.Catalog)

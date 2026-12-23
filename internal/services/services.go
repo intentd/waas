@@ -101,6 +101,12 @@ func (f *File) WithDefaults(e Entry) Entry {
 		}
 		d = trimmed
 	}
+	return layer(d, e)
+}
+
+// layer is e laid over defaults d: e's fields win, objects merge key by key,
+// tests merge by name and build.paths add up.
+func layer(d, e Entry) Entry {
 	out := Entry(merge(d, e))
 	if tests := mergeTests(TestsOf(d), TestsOf(e)); len(tests) > 0 {
 		out["tests"] = testsValue(tests)

@@ -29,7 +29,7 @@ A path is checked as the file is, so `--set deliver.sign.key=…` is refused as 
 waas validate [services file]
 ```
 
-Checks `waas.yaml` (`-f`), what `--set` gives, and a services file: the one given, else the one `waas.yaml` names, else `services`. It lists everything wrong with them at once. `plan` and `deliver` check what they read too.
+Checks the files in the working directory: `waas.yaml` (`-f`, else the one here, when there is one), what `--set` gives, and a services file: the one given, else the one `waas.yaml` names, else the platform's catalog, `services/services`, else the repository's own `services.yaml`, checked as the block it is: it says only how services are made, with nothing that is the platform's. It lists everything wrong with them at once. `plan` and `deliver` check what they read too.
 
 ## `waas plan`
 
@@ -64,6 +64,8 @@ waas deliver --plan plan.json --service NAME [--result FILE]
 | `--result` | | write how the delivery ended to this file, for `notify` |
 | `--gitops-dir` | | a checkout of the GitOps repository, instead of cloning `gitops.repo` |
 | `--insecure` | | allow plain HTTP, for a local registry |
+
+Run in the GitOps repository itself with no repository named (`--set repository.name`), `plan` covers every service of its catalog, so a platform can plan locally with no `services.file`; `--gitops-dir` pointing at the working directory does the same, and naming a repository narrows it to that repository's.
 
 When no service in the plan writes to GitOps (`write: false`, or `--build`), `plan` is offline without being asked: no `GIT_TOKEN` to write, no `ARTIFACT_REGISTRY`. A services file in the GitOps repository still needs read access, or `--gitops-dir`.
 

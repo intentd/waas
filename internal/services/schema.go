@@ -17,6 +17,21 @@ type fileSchema struct {
 	Policy       *policySchema               `yaml:"policy"`
 }
 
+// blockSchema is a repository's own services file: how its services are made.
+type blockSchema struct {
+	Defaults *defaultsSchema `yaml:"defaults"`
+	Services []entrySchema   `yaml:"services"`
+}
+
+// defaultsSchema is what a block's services have in common: only how an image
+// is made.
+type defaultsSchema struct {
+	Project *projectSchema `yaml:"project"`
+	Build   *buildSchema   `yaml:"build"`
+	Tests   []testSchema   `yaml:"tests"`
+	Extra   map[string]any `yaml:"extra"`
+}
+
 // policySchema is the platform's rules: see package policy.
 type policySchema struct {
 	OnViolation     string                 `yaml:"on_violation"`
