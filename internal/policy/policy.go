@@ -169,10 +169,12 @@ type Blocked struct {
 
 // Exception excuses Service from Rule until the end of Until's day.
 type Exception struct {
-	Service string `json:"service"`
-	Rule    string `json:"rule"`
-	Reason  string `json:"reason"`
-	Until   string `json:"until"`
+	Repository  string `json:"repository"`
+	Service     string `json:"service"`
+	Environment string `json:"environment"`
+	Rule        string `json:"rule"`
+	Reason      string `json:"reason"`
+	Until       string `json:"until"`
 }
 
 // Finding is a violation of a rule, as one service's delivery would make it.
@@ -207,6 +209,24 @@ func Count(fs Findings, on OnViolation) int {
 	return n
 }
 
+// ConfiguredRules returns the policy rules that are configured.
+func (p *Policy) ConfiguredRules() []string {
+	var rules []string
+	if p.BaseImages != nil {
+		rules = append(rules, BaseImages)
+	}
+	if p.ImageScan != nil {
+		rules = append(rules, ImageScan)
+	}
+	if p.Blackout != nil {
+		rules = append(rules, Blackout)
+	}
+	if p.DeliveryWindows != nil {
+		rules = append(rules, Windows)
+	}
+	return rules
+}
+
 // onViolation is what service breaking r does in environment: the
 // service's, else the environment's, else the rule's, else the policy's,
 // else Warn.
@@ -226,18 +246,25 @@ func (p *Policy) onViolation(r Rule, service, environment string) OnViolation {
 	return Warn
 }
 
-// excused says whether service is excused from rule on today; ended is the
-// until of an exception that has run out, for the finding to say.
-func (p *Policy) excused(service, rule string, today time.Time) (ok bool, ended string) {
+// excused says whether a repository's service is excused from a rule in the
+// given environment on today; ended is the latest until date of an expired
+// matching exception, for the finding to report.
+func (p *Policy) excused(repository, service, environment, rule string, today time.Time) (ok bool, ended string) {
 	for _, e := range p.Exceptions {
-		if e.Service != service || e.Rule != rule {
+		if e.Repository != repository ||
+			e.Service != service ||
+			e.Environment != environment ||
+			e.Rule != rule {
 			continue
 		}
+
 		// Until's day included: dates as YYYY-MM-DD compare as text.
 		if today.Format(DateLayout) <= e.Until {
 			return true, ""
 		}
-		ended = e.Until
+		if e.Until > ended {
+			ended = e.Until
+		}
 	}
 	return false, ended
 }

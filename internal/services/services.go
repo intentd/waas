@@ -26,6 +26,7 @@ package services
 import (
 	"errors"
 	"os"
+	"slices"
 
 	"github.com/intentd/waas/internal/policy"
 )
@@ -122,6 +123,26 @@ func (f *File) ServiceNames() []string {
 		names = append(names, service.Name())
 	}
 	return names
+}
+
+// RepositoryNames returns the names of the file's repositories, sorted.
+func (f *File) RepositoryNames() []string {
+	names := make([]string, 0, len(f.Repositories))
+	for name := range f.Repositories {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// HasService reports whether repository contains a service named name.
+func (f *File) HasService(repository, name string) bool {
+	for _, e := range f.Services {
+		if e.Repository() == repository && e.Name() == name {
+			return true
+		}
+	}
+	return false
 }
 
 // addPaths sets out's build.paths to the repository's (d) then the

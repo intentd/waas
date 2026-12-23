@@ -43,7 +43,9 @@ func RecheckTime(p *services.Plan, e services.Entry, now time.Time) error {
 		return nil
 	}
 	var denied []string
-	for _, f := range p.Policy.CheckTime(policy.Subject{Service: e.Name(), Environment: p.Name}, now) {
+	pol := policySubject(p, e)
+
+	for _, f := range p.Policy.CheckTime(pol, now) {
 		if f.OnViolation == policy.Deny {
 			denied = append(denied, f.Message)
 		}
@@ -55,14 +57,30 @@ func RecheckTime(p *services.Plan, e services.Entry, now time.Time) error {
 }
 
 // Subject is entry e's delivery in plan p, as the policy checks it: its
-// Dockerfile under root, its stage, its build arguments, and how the image
-// is signed.
+// Dockerfile under root, its stage and its build arguments.
 func Subject(p *services.Plan, e services.Entry, root string) policy.Subject {
+	s := policySubject(p, e)
 	path := dockerfileOf(e)
-	d := policy.Dockerfile{Path: path, Target: e.Build().Target, Args: e.Build().Args}
+
+	d := policy.Dockerfile{
+		Path:   path,
+		Target: e.Build().Target,
+		Args:   e.Build().Args,
+	}
 	d.Content, d.Err = os.ReadFile(filepath.Join(root, path))
-	return policy.Subject{Service: e.Name(), Environment: p.Name, Dockerfile: d,
-		Digest: baseDigest}
+
+	s.Dockerfile = d
+	s.Digest = baseDigest
+	return s
+}
+
+// policySubject is entry e's identity in plan p, as the policy checks it.
+func policySubject(p *services.Plan, e services.Entry) policy.Subject {
+	return policy.Subject{
+		Repository:  e.Repository(),
+		Service:     e.Name(),
+		Environment: p.Name,
+	}
 }
 
 // Recheck checks e, a service of p, again, as a delivery from the plan is

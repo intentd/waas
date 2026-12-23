@@ -144,9 +144,24 @@ func TestCheck_OnViolation(t *testing.T) {
 // An exception excuses its service through its until's day, then the
 // finding says it ended.
 func TestCheck_Exceptions(t *testing.T) {
-	p := &Policy{OnViolation: Deny, BaseImages: &BaseImageRule{Allow: []Allowed{{Image: "nginx"}}},
-		Exceptions: []Exception{{Service: "legacy", Rule: BaseImages, Reason: "migrating", Until: "2027-03-31"}}}
+	p := &Policy{
+		OnViolation: Deny,
+		BaseImages: &BaseImageRule{
+			Allow: []Allowed{{Image: "nginx"}},
+		},
+		Exceptions: []Exception{{
+			Repository:  "shop",
+			Service:     "legacy",
+			Environment: "production",
+			Rule:        BaseImages,
+			Reason:      "migrating",
+			Until:       "2027-03-31",
+		}},
+	}
+
 	s := subject("legacy", "production", "FROM node:20\n")
+	s.Repository = "shop"
+
 	if fs := p.Check(s, time.Date(2027, 3, 31, 23, 0, 0, 0, time.UTC)); len(fs) != 0 {
 		t.Errorf("on its last day: %+v", fs)
 	}
@@ -185,31 +200,54 @@ func TestParseConstraint(t *testing.T) {
 // ScanFor: the rule's settings for the service, nil when off or excused.
 func TestScanFor(t *testing.T) {
 	today := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
-	p := &Policy{ImageScan: &ImageScanRule{Rule: Rule{OnViolation: Deny, Environments: map[string]Environment{"dev": {OnViolation: Off}}},
-		IgnoreUnfixed: true, IgnoreFiles: map[string]string{"api": "security/api.trivyignore"}},
-		Exceptions: []Exception{{Service: "legacy", Rule: ImageScan, Reason: "r", Until: "2027-06-30"}}}
-	s := p.ScanFor("api", "production", today)
+	repo := "scanfor"
+	p := &Policy{
+		ImageScan: &ImageScanRule{
+			Rule: Rule{
+				OnViolation: Deny,
+				Environments: map[string]Environment{
+					"dev": {OnViolation: Off},
+				},
+			},
+			IgnoreUnfixed: true,
+			IgnoreFiles:   map[string]string{"api": "security/api.trivyignore"},
+		},
+		Exceptions: []Exception{{
+			Repository:  repo,
+			Service:     "legacy",
+			Environment: "production",
+			Rule:        ImageScan,
+			Reason:      "r",
+			Until:       "2027-06-30",
+		}},
+	}
+
+	s := p.ScanFor(repo, "api", "production", today)
 	if s == nil || s.OnViolation != Deny || !reflect.DeepEqual(s.Severity, DefaultSeverity) || !s.IgnoreUnfixed || s.IgnoreFile != "security/api.trivyignore" {
 		t.Errorf("api: %+v", s)
 	}
-	if s := p.ScanFor("api", "dev", today); s != nil {
+	if s := p.ScanFor(repo, "api", "dev", today); s != nil {
 		t.Errorf("off in dev: %+v", s)
 	}
-	if s := p.ScanFor("legacy", "production", today); s != nil {
+	if s := p.ScanFor(repo, "legacy", "production", today); s != nil {
 		t.Errorf("excused: %+v", s)
 	}
-	if s := (&Policy{}).ScanFor("api", "production", today); s != nil {
+	if s := p.ScanFor("another-repo", "legacy", "production", today); s == nil {
+		t.Error("exception for scanfor must not excuse another repository")
+	}
+	if s := (&Policy{}).ScanFor(repo, "api", "production", today); s != nil {
 		t.Errorf("no image_scan: %+v", s)
 	}
+
 	p.ImageScan.OnViolation = Warn
 	p.ImageScan.Services = map[string]Service{"vault": {OnViolation: Deny}}
-	if s := p.ScanFor("vault", "production", today); s == nil || s.OnViolation != Deny {
+	if s := p.ScanFor(repo, "vault", "production", today); s == nil || s.OnViolation != Deny {
 		t.Errorf("vault denies: %+v", s)
 	}
-	if s := p.ScanFor("vault", "dev", today); s == nil || s.OnViolation != Deny {
+	if s := p.ScanFor(repo, "vault", "dev", today); s == nil || s.OnViolation != Deny {
 		t.Errorf("vault denies in dev too: %+v", s)
 	}
-	if s := p.ScanFor("api", "production", today); s == nil || s.OnViolation != Warn {
+	if s := p.ScanFor(repo, "api", "production", today); s == nil || s.OnViolation != Warn {
 		t.Errorf("api warns: %+v", s)
 	}
 }

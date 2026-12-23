@@ -123,3 +123,98 @@ func TestRun_ScanIgnoreFileProblems(t *testing.T) {
 		}
 	}
 }
+
+// An exception belongs to a repository's service, not every service with
+// the same name in another repository.
+func TestCheckPolicy_ExceptionRepository(t *testing.T) {
+	p := &services.Plan{
+		Name: "production",
+		Policy: &policy.Policy{
+			OnViolation: policy.Deny,
+			BaseImages: &policy.BaseImageRule{
+				Rule: policy.Rule{OnViolation: policy.Deny},
+				Allow: []policy.Allowed{
+					{Image: "mcr.microsoft.com/dotnet/aspnet"},
+				},
+			},
+			Exceptions: []policy.Exception{
+				{
+					Repository:  "shop",
+					Service:     "api",
+					Rule:        policy.BaseImages,
+					Environment: "production",
+					Reason:      "migration",
+					Until:       "2027-03-31",
+				},
+			},
+		},
+		Services: services.Entries{
+			{"repository": "shop", "name": "api", "action": services.Build},
+			{"repository": "billing", "name": "api", "action": services.Build},
+		},
+	}
+	p.Deliver = true
+
+	root := t.TempDir()
+	if err := os.WriteFile(
+		filepath.Join(root, "Dockerfile"),
+		[]byte("FROM node:20\n"),
+		0o600,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	fs := CheckPolicy(p, root, time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC))
+
+	if len(fs) != 1 {
+		t.Fatalf("got %d findings, want 1: %+v", len(fs), fs)
+	}
+	if !fs.Denied() {
+		t.Errorf("findings should deny: %+v", fs)
+	}
+}
+
+// An environment-scoped exception only excuses the service in that environment.
+func TestCheckPolicy_ExceptionEnvironment(t *testing.T) {
+	p := &services.Plan{
+		Name: "production",
+		Policy: &policy.Policy{
+			OnViolation: policy.Deny,
+			BaseImages: &policy.BaseImageRule{
+				Rule: policy.Rule{OnViolation: policy.Deny},
+				Allow: []policy.Allowed{
+					{Image: "mcr.microsoft.com/dotnet/aspnet"},
+				},
+			},
+			Exceptions: []policy.Exception{
+				{
+					Repository:  "shop",
+					Service:     "api",
+					Environment: "staging",
+					Rule:        policy.BaseImages,
+					Reason:      "migration",
+					Until:       "2027-03-31",
+				},
+			},
+		},
+		Services: services.Entries{
+			{"repository": "shop", "name": "api", "action": services.Build},
+		},
+	}
+	p.Deliver = true
+
+	fs := CheckPolicy(p, t.TempDir(), time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC))
+
+	if len(fs) != 1 {
+		t.Fatalf("got %d findings, want 1: %+v", len(fs), fs)
+	}
+	if !fs.Denied() {
+		t.Errorf("findings should deny: %+v", fs)
+	}
+
+	p.Name = "staging"
+	fs = CheckPolicy(p, t.TempDir(), time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC))
+	if len(fs) != 0 {
+		t.Errorf("staging exception should excuse the service: %+v", fs)
+	}
+}

@@ -12,6 +12,7 @@ import (
 type fileSchema struct {
 	Metadata     *metadataSchema             `yaml:"metadata"`
 	Repositories map[string]repositorySchema `yaml:"repositories"`
+	Environments []environmentSchema         `yaml:"environments"`
 	Services     []entrySchema               `yaml:"services"`
 	Policy       *policySchema               `yaml:"policy"`
 }
@@ -24,10 +25,12 @@ type policySchema struct {
 	Blackout        *blackoutSchema        `yaml:"blackout"`
 	DeliveryWindows *deliveryWindowsSchema `yaml:"delivery_windows"`
 	Exceptions      []struct {
-		Service string `yaml:"service"`
-		Rule    string `yaml:"rule"`
-		Reason  string `yaml:"reason"`
-		Until   string `yaml:"until"`
+		Repository  string `yaml:"repository"`
+		Service     string `yaml:"service"`
+		Environment string `yaml:"environment"`
+		Rule        string `yaml:"rule"`
+		Reason      string `yaml:"reason"`
+		Until       string `yaml:"until"`
 	} `yaml:"exceptions"`
 }
 

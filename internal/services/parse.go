@@ -117,7 +117,7 @@ func Parse(path string, raw []byte) (*File, error) {
 	if repos := parseRepositories(root); repos != nil {
 		f.Repositories = repos
 	}
-	f.Policy = parsePolicy(root, envs, f.ServiceNames())
+	f.Policy = parsePolicy(root, f)
 	checkPromotions(f, root)
 	checkNeeds(f, root)
 	checkImports(f, root)
