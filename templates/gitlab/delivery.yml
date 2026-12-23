@@ -10,10 +10,10 @@
 # writes the child pipeline waas-deliver runs: a job per service that
 # changes (waas deliver --plan), then one notice for the run.
 #
-# What waas does is waas.yaml's, at the project's root, and the GitOps
-# repository's: where the GitOps repository and the services file are, the
-# registry, how deliveries and notices run. The variables below are only how
-# the jobs run. Secrets (GIT_TOKEN, ARTIFACT_REGISTRY, SLACK_WEBHOOK_URL,
+# What waas does is the GitOps repository's waas.yaml and services file. A
+# project has no waas.yaml: WAAS_SET (path=value, one a line, as --set takes
+# them) says where the GitOps repository is: gitops.repo=acme/gitops. The
+# variables below are only how the jobs run. Secrets (GIT_TOKEN, ARTIFACT_REGISTRY, SLACK_WEBHOOK_URL,
 # and WAAS_API_KEY when deliveries are recorded to an endpoint that doesn't
 # trust the jobs' OIDC tokens) are the project's CI/CD variables, or
 # GitLab's own secrets integration: waas reads its environment.

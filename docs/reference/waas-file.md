@@ -1,13 +1,10 @@
 # waas.yaml
 
-`waas.yaml` is waas's own configuration: where the GitOps repository and the services file are, where images go, and how deliveries and notices run. [The services file](services-file.md) says what your repositories deliver and how they're built. `waas.yaml` says how waas runs.
+`waas.yaml` is waas's own configuration, the platform's: it lives in the GitOps repository, once, for every repository delivering through it. A service repository has none, and every field has a default, so waas can run with none: where the GitOps repository and the services file are, where images go, and how deliveries and notices run. [The services file](services-file.md) says what your repositories deliver and how they're built. `waas.yaml` says how waas runs.
 
 ```yaml
 gitops:
   repo: acme/gitops
-services:
-  dir: services
-  catalog: services
 registry: europe-docker.pkg.dev/acme/images
 dashboards:
   gitops: { name: Argo CD, url: "https://argocd.acme.dev/applications/argocd/{app}-{environment}" }
@@ -21,13 +18,14 @@ It is YAML or JSON (`waas.yaml`, `waas.yml` or `waas.json`; more than one of the
 `plan`, `deliver` and `notify` read what they need from it. Any field can be given on the command line too, with `--set path=value` ([the CLI](cli.md#settings--f-and---set)). In order, the first that says wins:
 
 1. **`--set`**, the last given winning.
-2. **The repository's `waas.yaml`:** the one `-f` names (the file, or a directory holding one), else the one in the working directory. Paths in it are from its own directory.
-3. **The GitOps repository's `waas.yaml`,** at its root: the platform's settings, once, for every repository delivering through it. `plan` reads it when it checks the GitOps repository out, and the plan carries it to `deliver --plan`.
-4. **The default:** the environment (`$ARTIFACT_REGISTRY` for `registry`), else the table's.
+2. **`$WAAS_SET`,** one `path=value` a line, for a CI with no inputs of its own.
+3. **A `waas.yaml` given with `-f` or `$WAAS_FILE`:** a file, or a directory holding one, for a run of your own. A repository's working directory isn't read. Paths in it are from its own directory.
+4. **The GitOps repository's `waas.yaml`,** at its root: the platform's settings, once, for every repository delivering through it. `plan` reads it when it checks the GitOps repository out, and the plan carries it to `deliver --plan`.
+5. **The default:** the environment (`$ARTIFACT_REGISTRY` for `registry`), else the table's.
 
 Objects merge field by field: `--set deliver.signing.sbom=false` changes that one field, and the rest of `deliver.signing` comes from the files.
 
-The GitOps repository's file can't set what is needed to read it, or what is read without it: `repository`, `plan`, `gitops.repo`, `gitops.host`, `gitops.ref` and `gitops.user`, `services.from`, and `notify`. Set them in the repository's file, or with `--set`; the workflows' `set` input passes them.
+The GitOps repository's file can't set what is needed to read it, or what is read without it: `repository`, `plan`, `gitops.repo`, `gitops.host`, `gitops.ref` and `gitops.user`, `services.from`, and `notify`. Set them with `--set` or `$WAAS_SET`; the workflows' `set` input passes them.
 
 ## Fields
 
@@ -45,10 +43,11 @@ The GitOps repository's file can't set what is needed to read it, or what is rea
 | `gitops.user` | `oauth2` in GitLab CI/CD, else `x-access-token` | the user `$GIT_TOKEN` goes with |
 | `gitops.author.name`, `.email` | `waas`, `waas@users.noreply.github.com` | who a delivery's commit is by |
 | `gitops.attempts` | `3` | how many times a delivery tries its push |
-| `services.from` | `repository` | where the services file is: `repository` (this one) or `gitops` |
-| `services.dir` | the root | its directory there |
-| `services.file` | the repository's name | the repository's own services file |
-| `services.catalog` | none | the catalog a repository without its own file is looked up in |
+| `services.from` | `gitops` | where the services file is: `gitops` (the GitOps repository) or `repository` (this one) |
+| `services.dir` | `services` | its directory there |
+| `services.file` | the repository's name | the repository's own services file, such as `services/shop.yaml` |
+| `services.local` | `services.yaml` | the repository's own block of services, at its root: [how its services are made](services-file.md#a-repositorys-block) |
+| `services.catalog` | `services` | the catalog a repository without its own file is looked up in, such as `services/services.yaml` |
 | `registry` | `$ARTIFACT_REGISTRY` | where images go, registry/path |
 | `deliver.promote` | `true` | `false` always builds, never promotes |
 | `deliver.compare` | `github` in GitHub Actions, else `git` | how commits are compared, for promotion and `build.paths` |
@@ -88,7 +87,7 @@ Every URL is an http or https address, or the file is refused. The same file wor
 
 ## Signing
 
-`deliver.signing` signs every image waas builds or promotes, with [cosign](https://github.com/sigstore/cosign), by digest, before its tag is written. Set it in the GitOps repository's `waas.yaml`, for every repository; the policy's `signing` rule holds a repository's own `waas.yaml` to it ([Policy](services-file.md#policy)).
+`deliver.signing` signs every image waas builds or promotes, with [cosign](https://github.com/sigstore/cosign), by digest, before its tag is written. Set it in the GitOps repository's `waas.yaml`, for every repository: a service repository has no `waas.yaml` to change it in.
 
 ```yaml
 deliver:

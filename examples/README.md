@@ -9,7 +9,7 @@ The smallest setup: a service repository calls waas's workflow, and one services
 
 ## gitlab
 
-[`.gitlab-ci.yml`](gitlab/.gitlab-ci.yml) delivers `minimal`'s services file from GitLab CI/CD: it includes waas's [GitLab template](../templates/gitlab/delivery.yml) and sets the registry sign-in; its [`waas.yaml`](gitlab/waas.yaml) says where the GitOps repository is. The rest is the services file's.
+[`.gitlab-ci.yml`](gitlab/.gitlab-ci.yml) delivers `minimal`'s services file from GitLab CI/CD: it includes waas's [GitLab template](../templates/gitlab/delivery.yml), sets the registry sign-in and says where the GitOps repository is (`WAAS_SET`). The rest is the services file's.
 
 ## plain
 
@@ -41,6 +41,6 @@ Acme runs about twenty services from twelve repositories: a .NET monorepo with t
 
 **Every image is signed.** Images are signed with a Cloud KMS key, set once in the GitOps repository's [`waas.yaml`](acme/waas.yaml) (`deliver.signing.key`): before an image's tag reaches the GitOps repository, and again when it is promoted. A promotion verifies the source image first. Each signed image also carries its SBOM, attested with the same key. Nothing goes to a public transparency log, and a cluster admission policy can check the same key.
 
-**The platform sets the rules.** The catalog's `policy` holds what every service must meet, and no service repository can change it, since only the GitOps repository's file may hold one ([Policy](../docs/reference/services-file.md#policy)). Images are built from Microsoft's .NET 10 images or nginx 1.x, and scanned with Trivy for critical and high vulnerabilities that have a fix: in production a violation stops the delivery, in staging it warns. Every image must be signed with its SBOM attested (`signing`), so a repository's own `waas.yaml` can't leave signing out. `ledger` is excused from the base images rule until its .NET 8 migration ends, on a date. `payments`' accepted vulnerabilities are in [`services/security/payments.trivyignore`](acme/services/security/payments.trivyignore), in the GitOps repository where the platform team reviews them.
+**The platform sets the rules.** The catalog's `policy` holds what every service must meet, and no service repository can change it, since only the GitOps repository's file may hold one ([Policy](../docs/reference/services-file.md#policy)). Images are built from Microsoft's .NET 10 images or nginx 1.x, and scanned with Trivy for critical and high vulnerabilities that have a fix: in production a violation stops the delivery, in staging it warns. `ledger` is excused from the base images rule until its .NET 8 migration ends, on a date. `payments`' accepted vulnerabilities are in [`services/security/payments.trivyignore`](acme/services/security/payments.trivyignore), in the GitOps repository where the platform team reviews them.
 
 `my-gcp-project` stands in for the real project.

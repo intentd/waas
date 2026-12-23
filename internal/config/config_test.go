@@ -147,8 +147,8 @@ func TestFromGitOps(t *testing.T) {
 	}
 }
 
-// -f names the file, or a directory holding one; without it, the working
-// directory's, when there is one.
+// -f names the file, or a directory holding one; without it, none is read: a
+// repository's working directory isn't, since how waas runs is the platform's.
 func TestLocal(t *testing.T) {
 	dir := t.TempDir()
 	if c, err := Local(dir); c != nil || err == nil || !strings.Contains(err.Error(), "no waas.yaml") {
@@ -161,13 +161,8 @@ func TestLocal(t *testing.T) {
 		}
 	}
 	t.Chdir(dir)
-	c, err := Local("")
-	if err != nil || c.ServicesFile() != filepath.Join("services", "services") {
-		t.Errorf("the working directory's: %+v, %v", c, err)
-	}
-	t.Chdir(t.TempDir())
 	if c, err := Local(""); c != nil || err != nil {
-		t.Errorf("none: %+v, %v", c, err)
+		t.Errorf("the working directory's waas.yaml was read: %+v, %v", c, err)
 	}
 }
 

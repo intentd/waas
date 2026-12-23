@@ -1,6 +1,6 @@
 # The services file
 
-A services file lists what repositories deliver. It lives in the GitOps repository (or a service repository, with `services.from: repository` in `waas.yaml`), either as a repository's own file, named as the repository, or as entries in a shared catalog many repositories use. It is YAML or JSON, by its extension. Where a path is asked for, the extension may be left off: `services` reads whichever of `services.yaml`, `services.yml` and `services.json` exists, and it is an error for more than one to.
+A services file lists what repositories deliver. The platform's is in the GitOps repository: a file named as a repository, or a catalog many repositories share. It holds `metadata`, `repositories`, `policy`, and the services each repository may deliver, with where each goes and how it is written. A repository says only how its own services are made, in a services file of its own with just a `services` block ([A repository's block](#a-repositorys-block)). A services file is YAML or JSON, by its extension. Where a path is asked for, the extension may be left off: `services` reads whichever of `services.yaml`, `services.yml` and `services.json` exists, and it is an error for more than one to.
 
 ```yaml
 metadata:
@@ -32,6 +32,34 @@ The GitOps repository's file may also hold a `policy`: the platform's rules for 
 
 A field this page doesn't list is refused, so a misspelt one never goes unnoticed. A team's own fields go under `extra`, on an entry, a repository or the metadata ([Your own fields](#your-own-fields)).
 
+## A repository's block
+
+A repository doesn't keep a `waas.yaml`, and its services file has only a `services` block, at its root (`services.yaml`; `services.local` names another). It says how each of its services is made, next to the code, so a new build path or test is one pull request:
+
+```yaml
+# shop's services.yaml
+services:
+  - name: api
+    project: { run: dotnet restore src/Api }
+    build: { paths: [src/Api] }
+    tests:
+      - { name: unit, run: dotnet test }
+  - { name: storefront, needs: [api] }
+```
+
+The platform's file says which services `shop` may deliver, and where each goes:
+
+```yaml
+# the GitOps repository's services/services.yaml
+services:
+  - { repository: shop, name: api, registry: europe-docker.pkg.dev/acme/shop }
+  - { repository: shop, name: storefront, environments: [staging] }
+```
+
+A service is the platform's entry with the repository's laid over it. What a repository may set is how an image is made: `name`, `project`, `build`, `tests`, `image`, `verify`, `needs`, `description`, `notes`, `maintainer`, `requires` and `extra`. What the platform sets stays its own, and the repository setting it is an error that says where it belongs: `repository`, `environments`, `values`, `registry`, `pull_request`, `promote` and `write`, and the `metadata`, `repositories` and `policy` blocks. A service the platform hasn't registered for the repository is refused, so one repository can't write another's tag. The block is optional: without it the platform's entries deliver as they are.
+
+`plan` reads the block of the repository it runs in, and `plan --build` the pull request's. It is read only when the platform's file is in the GitOps repository.
+
 ## `metadata`
 
 | Field | Default | What it is |
@@ -57,6 +85,7 @@ environments:
 | `domain` | completes each service's values key, `<name>-<domain>` (the name alone when empty) |
 | `deliver_on` | which pushes to `branch` deliver; this environment's own wins over `metadata.deliver_on` |
 | `values` | where images are written in this environment ([Where the image is written](#where-the-image-is-written)) |
+| `registry` | where this environment's images are pushed, over `waas.yaml`'s ([Registry](#registry)) |
 | `pull_request` | write this environment's images through pull requests ([Writing through a pull request](#writing-through-a-pull-request)) |
 
 The order is the promotion path: an environment can promote the image the one before it built. A repository whose branches differ maps its own in `repositories.<repository>.branches`, an object of branch to environment (`{ develop: staging, main: production }`); it replaces the file's branches for that repository.
@@ -104,6 +133,7 @@ One entry per service:
 | `verify` | none | with `image`: how the image's own signature is checked before it's imported |
 | `write` | `true` | `false`: push and sign the image only, and write it nowhere ([Writing nothing](#writing-nothing)) |
 | `needs` | none | services that must be delivered before this one is written ([Delivery dependencies](#delivery-dependencies)) |
+| `registry` | the repository's, else the environment's | where its image is pushed ([Registry](#registry)) |
 | `pull_request` | the environment's | write the image through a pull request, not a push ([Writing through a pull request](#writing-through-a-pull-request)); `false` pushes |
 | `promote` | the environment before, the same service | where its image is promoted from, or `false` to always build ([Promotion](#promotion)) |
 | `tests` | none | the service's tests ([Tests](#tests)) |
@@ -189,6 +219,24 @@ tests:
 - A checkout's token is read from `token_env` when the tests run, and must be set then; the file only names the variable.
 - A promoted image is not tested again.
 
+## Registry
+
+Images are pushed to `waas.yaml`'s `registry` (`$ARTIFACT_REGISTRY`), unless a service should go elsewhere. That is the platform's to say, in its services file, set in layers as `values` is: the service's own, laid over its repository's, over its environment's, over `waas.yaml`'s.
+
+```yaml
+metadata:
+  environments:
+    - { name: staging, branch: dev, registry: europe-docker.pkg.dev/acme/staging }
+    - { name: production, branch: main, registry: europe-docker.pkg.dev/acme/prod }
+services:
+  - { repository: shop, name: api }
+  - { repository: shop, name: vault, image: true, registry: europe-docker.pkg.dev/acme/vendors }
+```
+
+- **Promotion** copies an image from the registry its source environment pushed it to, to the registry of the environment it promotes to.
+- **`--set registry=…`** still wins over every layer, for one run.
+- A plan needs a registry only for a service that has none of its own.
+
 ## Where the image is written
 
 By default each environment's values are in `environment/<environment>/`, YAML files with a `services` map, and a service's tag is `services.<name>-<domain>.tag`, in exactly one file there. `values` says where else to write, and what; set it on an environment, a repository or an entry, each laid over the one before:
@@ -266,6 +314,7 @@ When something else writes the tag, such as a Terraform stack that pins the vers
 
 - **Unchanged means the registry holds it:** a delivery whose image is at `<registry>/<name>-<domain>:<tag>` already does nothing. An import's tag is its Dockerfile's, so it's delivered once per version; a build's is the run's, so every run builds.
 - **It's never promoted:** no tag of it is written to promote from, so each environment builds or imports its own. It sets no `promote` of its own, and no other service's `promote.service` names it.
+- **No credentials to plan:** when no service in the plan writes, `plan` reads neither the GitOps repository's values nor the registry, as `--offline` does: it needs no `GIT_TOKEN` to write and no `ARTIFACT_REGISTRY`. Every service delivers, and each delivery checks the registry itself. `deliver` still pushes the image, so it needs the registry.
 - **No `values`:** there's nowhere to write.
 - **No `build.paths`:** there's no image written to compare them with.
 - **The result says what was pushed:** `image` is the whole reference with its digest, and `file` is empty ([outputs](outputs.md#waas-deliver)).
@@ -389,7 +438,7 @@ A service with `write: false` is never promoted ([Writing nothing](#writing-noth
 
 ## Signing
 
-How images are signed is how waas runs, so it's `waas.yaml`'s `deliver.signing`, not this file's ([Signing](waas-file.md#signing)). The policy's `signing` rule makes it a must ([Policy](#policy)).
+How images are signed is how waas runs, so it's the GitOps repository's `waas.yaml`, `deliver.signing`, not this file's ([Signing](waas-file.md#signing)). A repository has no `waas.yaml` to change it in.
 
 ## Policy
 
@@ -472,13 +521,6 @@ policy:
 
 A service's ignore file lives in the GitOps repository, where the platform reviews it (a `CODEOWNERS` entry for its directory), never in the service's repository: Trivy is always given one, an empty file when the service has none, so a repository's own `.trivyignore` is never read. The finding counts the vulnerabilities by severity, and the run's summary lists them in a table, the most severe first: each with its package, the version installed, the version that fixes it, and a link to its advisory. `WAAS_TRIVY_CACHE` keeps Trivy's database between runs.
 
-**`signing`** is that every image delivered is signed, as `waas.yaml`'s `deliver.signing` says ([Signing](waas-file.md#signing)). Signing is `waas.yaml`'s, and a repository's own `waas.yaml` wins over the GitOps repository's, so without this rule a repository could leave signing out. `sbom: true` requires each image's SBOM attestation too.
-
-```yaml
-policy:
-  signing: { on_violation: deny, sbom: true }
-```
-
 **`blackout`** prevents delivery on specified dates, such as public holidays, release freezes or maintenance periods. Dates are inclusive and use `YYYY-MM-DD`. `until` is optional; without it, the blackout applies to the `from` date only. `timezone` determines which calendar date is used when checking the blackout, defaulting to UTC.
 
 ```yaml
@@ -530,12 +572,30 @@ This allows deliveries from 17:00 to 19:00, Monday to Friday, or from 09:00 to 1
 | `windows[].duration` | Required, positive Go duration for how long that window stays open, such as `30m` or `2h` |
 | `windows[].timezone` | IANA timezone for that window's schedule; defaults to `UTC` |
 | `windows[].message` | Optional explanation reported when delivery is outside the allowed windows. Shown in step summary in GitHub and logs elsewhere |
+| `windows[].dates` | Optional list of `{ from, until }`, as `blackout`'s: the window applies only when it opens on one of these days, in its timezone; `until` is optional and inclusive. Without it, the window applies every day its schedule says |
+
+A window with `dates` is how to allow a one-off delivery, such as an emergency rollout, without changing the schedule for everyone else:
+
+```yaml
+policy:
+  delivery_windows:
+    on_violation: deny
+    windows:
+      - { schedule: "0 11 * * 1-5", duration: 2h, timezone: Europe/London }
+      - schedule: "0 14 * * *"
+        duration: 2h
+        timezone: Europe/London
+        message: "emergency rollouts for the api service"
+        dates: [ { from: "2026-12-22" } ]
+```
+
+Expired `dates`, as blackout's, produce a warning during validation.
 
 The windows are checked against the current time by `plan`, and again by `deliver` ([When it's checked](#policy)), so a plan made while a window was open doesn't deliver after all windows have closed.
 
 **When it's checked:**
 
-- **By `plan`:** `base_images`, `signing`, `blackout` and `delivery_windows`, for every service that changes, before anything is built. Findings are reported where the CI shows them (GitHub: the summary's Policy section and annotations; elsewhere, the log) and carried on each service in the plan; `policy_warnings` counts the warnings. One denial stops the whole run, so a monorepo commit never delivers in part.
+- **By `plan`:** `base_images`, `blackout` and `delivery_windows`, for every service that changes, before anything is built. Findings are reported where the CI shows them (GitHub: the summary's Policy section and annotations; elsewhere, the log) and carried on each service in the plan; `policy_warnings` counts the warnings. One denial stops the whole run, so a monorepo commit never delivers in part.
 - **By `deliver`:** every delivery is made from a plan, and checks its service against the plan's policy again before it builds.
 - **Before the write:** `blackout` and `delivery_windows` are checked once more, after any wait for `needs` and before GitOps is written or a pull request opened. If all windows have closed, or a blackout has begun, during the build or the wait, the write stops. The image may already be in the registry.
 - **`image_scan`** runs only in `deliver`, which has the image. Its denial fails that service's delivery, and the others carry on.

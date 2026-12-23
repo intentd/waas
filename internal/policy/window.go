@@ -61,7 +61,31 @@ func (w DeliveryWindow) Validate() error {
 		return err
 	}
 
-	return nil
+	return validateDates("dates", w.Dates)
+}
+
+// PrintWarnings prints warnings for expired window dates.
+func (r *DeliveryWindowRule) PrintWarnings() {
+	printWarnings(r.Warnings())
+}
+
+// Warnings reports window dates that have already expired.
+func (r *DeliveryWindowRule) Warnings() []string {
+	if r == nil {
+		return nil
+	}
+
+	var warnings []string
+	for i, w := range r.Windows {
+		loc, err := w.location()
+		if err != nil {
+			continue
+		}
+		at := fmt.Sprintf("delivery_windows.windows[%d].dates", i)
+		warnings = append(warnings, expiredDates(at, w.Dates, time.Now().In(loc).Format(DateLayout))...)
+	}
+
+	return warnings
 }
 
 // Check returns whether at least one delivery window is currently open.
@@ -98,14 +122,12 @@ func (w DeliveryWindow) check(now time.Time) []string {
 		return []string{fmt.Sprintf("invalid delivery window schedule %q: %v", w.Schedule, err)}
 	}
 
+	// Open when it opened within its duration, on a day it applies on.
 	localNow := now.In(loc)
-	start := schedule.Next(localNow.Add(-duration - time.Nanosecond))
-	for next := schedule.Next(start); !next.After(localNow); next = schedule.Next(next) {
-		start = next
-	}
-
-	if !start.After(localNow) && localNow.Before(start.Add(duration)) {
-		return nil
+	for start := schedule.Next(localNow.Add(-duration - time.Nanosecond)); !start.After(localNow); start = schedule.Next(start) {
+		if _, ok := w.onDate(start); localNow.Before(start.Add(duration)) && ok {
+			return nil
+		}
 	}
 
 	message := w.Message
@@ -131,4 +153,14 @@ func (w DeliveryWindow) location() (*time.Location, error) {
 	}
 
 	return loc, nil
+}
+
+// onDate says the window may open at start: no dates are set, or its day is
+// in them.
+func (w DeliveryWindow) onDate(start time.Time) (DateRange, bool) {
+	if len(w.Dates) == 0 {
+		return DateRange{}, true
+	}
+
+	return inDates(start.Format(DateLayout), w.Dates)
 }

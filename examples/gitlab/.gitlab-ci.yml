@@ -1,12 +1,13 @@
 # A service repository's .gitlab-ci.yml: the same services file as
 # examples/minimal, delivered from GitLab to the project's own registry. Its
-# waas.yaml, beside it, says where the GitOps repository is.
+# WAAS_SET, below, says where the GitOps repository is: a service repository
+# has no waas.yaml.
 # GIT_TOKEN (a token that reads and pushes the GitOps repository) is the
 # project's CI/CD variable, masked; SLACK_WEBHOOK_URL and WAAS_API_KEY too,
 # when wanted.
 #
 # The file signs keyless and trusts GitHub's workflow identities: delivering
-# from GitLab, set waas.yaml's deliver.signing.keyless identity and issuer to GitLab's
+# from GitLab, set the GitOps repository's waas.yaml deliver.signing.keyless identity and issuer to GitLab's
 # (https://gitlab.com), or a promotion can't verify an image and builds it.
 include:
   - remote: https://raw.githubusercontent.com/intentd/waas/v0/templates/gitlab/delivery.yml
@@ -17,6 +18,8 @@ workflow:
     - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev"
 
 variables:
+  # Where the GitOps repository is, as waas --set takes it, one a line.
+  WAAS_SET: gitops.repo=acme/gitops
   # The project's registry, signed in to with each job's own token.
   ARTIFACT_REGISTRY: $CI_REGISTRY_IMAGE
   # The registry sign-in, before the plan and each delivery: unexpanded, so

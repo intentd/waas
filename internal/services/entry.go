@@ -67,6 +67,8 @@ type PromotionSource struct {
 	Environment  string `json:"environment"`
 	DeliveryName string `json:"delivery_name"`
 	GitOps       Target `json:"gitops"`
+	// Registry is where the source environment pushes it; "" is waas.yaml's.
+	Registry string `json:"registry,omitempty"`
 }
 
 // PromotesFrom is where the plan promotes the service from; nil when it

@@ -20,7 +20,7 @@ The platform decides how that happens, once. A service's repository only says wh
 
 ## Quick start
 
-You need a container registry to push images to, and a Git repository where waas writes their tags (the GitOps repository). If something else writes a service's tag, set `write: false` and waas stops after publishing the image.
+You need a container registry to push images to, and a Git repository where waas writes their tags (the GitOps repository). If something else writes a service's tag, set `write: false` and waas stops after publishing the image. When no service writes, `plan` needs no `GIT_TOKEN` or `ARTIFACT_REGISTRY`, so waas also works as one uniform build, test and publish step.
 
 If a GitOps controller such as Argo CD or Flux watches that repository, it syncs the change to your cluster.
 
@@ -39,11 +39,7 @@ services:
   - { repository: shop-api, name: api }
 ```
 
-and say where it is in `waas.yaml`, at that repository's root:
-
-```yaml
-services: { dir: services, catalog: services }
-```
+A repository's own file in the GitOps repository, such as `services/shop.yaml`, is read before the catalog.
 
 **2. Give the service repository two secrets:** `GIT_TOKEN`, which reads and pushes the GitOps repository, and `ARTIFACT_REGISTRY`, where images go (`ghcr.io/acme`). See [secrets](docs/reference/environment.md#secrets) to read them from Vault or a secret manager.
 
@@ -58,8 +54,7 @@ jobs:
   deliver:
     uses: intentd/waas/.github/workflows/delivery.yml@v0
     with:
-      set: |
-        gitops.repo=acme/gitops
+      set: gitops.repo=acme/gitops
       registry: ghcr.io              # docker signs in here with the job's token
     permissions:
       id-token: write                # keyless signing, recording deliveries
@@ -90,14 +85,15 @@ Each command hands the next a file, so each can run in its own job. Your CI only
 
 ## Configuration
 
-Two files hold everything, and every field is in its reference:
+The platform holds how waas runs and where everything goes, in the GitOps repository. A service repository holds only how its own services are made:
 
-| File | Says | Reference |
-|---|---|---|
-| `services.yaml` | what each repository delivers, where and how | [services file](docs/reference/services-file.md) |
-| `waas.yaml` | how waas runs: where the services file is, where images go | [`waas.yaml`](docs/reference/waas-file.md) |
+| File | Where | Says | Reference |
+|---|---|---|---|
+| `services.yaml` (catalog) | GitOps repository | which services each repository may deliver, where each goes and how it is written; the environments, branches and policy | [services file](docs/reference/services-file.md) |
+| `waas.yaml` | GitOps repository | how waas runs: where images go, signing, dashboards | [`waas.yaml`](docs/reference/waas-file.md) |
+| `services.yaml` (a block) | each service repository | how its services are built and tested: `project`, `build`, `tests`, `needs` | [a repository's block](docs/reference/services-file.md#a-repositorys-block) |
 
-To add a service, add an entry. To change how every service delivers, change it once.
+A repository has no `waas.yaml`, and it can't say where it delivers: that is on its entry in the catalog, which the platform reviews. To add a service, the platform registers it; the repository describes it. To change how every service delivers, change it once.
 
 For many repositories, keep your own copy of the workflow in the GitOps repository and have each service repository call it. [`examples/acme`](examples/acme/) is a complete setup.
 
@@ -115,7 +111,7 @@ Both build in parallel. `storefront`'s tag is written only after `api`'s. This o
 
 ### Policy
 
-The platform can set rules that a service can't override: allowed or blocked base images, digest pinning, image scanning, signing, blackout dates and delivery windows. Each rule warns or denies. Exceptions are the platform's to give, and they expire. See [policy](docs/reference/services-file.md#policy).
+The platform can set rules that a service can't override: allowed or blocked base images, digest pinning, image scanning, blackout dates and delivery windows, including one-off windows on given dates. Each rule warns or denies. Exceptions are the platform's to give, and they expire. See [policy](docs/reference/services-file.md#policy).
 
 ## Check a pull request
 
@@ -126,7 +122,7 @@ waas plan --build --branch main -o plan.json   # main: the pull request's target
 waas build --plan plan.json --service api
 ```
 
-It needs Docker, Trivy if the policy scans images, and read access to the GitOps repository. A pull request's build runs its code, so give that job no credentials that can publish. See [`waas build`](docs/reference/cli.md#waas-build).
+It needs Docker, Trivy if the policy scans images, and read access to the GitOps repository, unless the services file is in the repository or a local checkout (`--gitops-dir`): then it needs no credentials, and runs on your machine like a unit test. A pull request's build runs its code, so give that job no credentials that can publish. See [`waas build`](docs/reference/cli.md#waas-build).
 
 ## Other CIs
 
@@ -139,12 +135,8 @@ workflow:
     - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "dev"
 include:
   - remote: https://raw.githubusercontent.com/intentd/waas/v0/templates/gitlab/delivery.yml
-```
-
-```yaml
-# waas.yaml, in the project
-gitops: { repo: acme/gitops }
-services: { from: gitops }
+variables:
+  WAAS_SET: gitops.repo=acme/gitops   # where the GitOps repository is
 ```
 
 [`examples/gitlab`](examples/gitlab/) is a complete project.
@@ -153,7 +145,7 @@ services: { from: gitops }
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/intentd/waas/v0/install.sh | sh
-set -- --set gitops.repo=acme/gitops --set services.from=gitops
+set -- --set gitops.repo=acme/gitops
 waas plan "$@" --output plan.json
 jq -r '.services[] | select(.action != "unchanged") | .name' plan.json |
   xargs -P "$(jq '.services | length' plan.json)" -I{} \
@@ -184,7 +176,7 @@ waas plan --branch dev --set services.file=services/shop --gitops-dir ../gitops 
 
 - **Roll out or check health.** Your controller and cluster do that.
 - **Review or merge.** waas can open a pull request; your forge handles approval.
-- **Validate your pull requests.** That's each repository's CI.
+- **Validate your pull requests.** That's each repository's CI - [waas build](#check-a-pull-request) can be a job in it.
 - **Touch the rest of your values.**
 - **Sign in for you.** Your platform signs in to its registry.
 

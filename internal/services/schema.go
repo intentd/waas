@@ -23,11 +23,7 @@ type policySchema struct {
 	ImageScan       *imageScanSchema       `yaml:"image_scan"`
 	Blackout        *blackoutSchema        `yaml:"blackout"`
 	DeliveryWindows *deliveryWindowsSchema `yaml:"delivery_windows"`
-	Signing         *struct {
-		ruleSchema `yaml:",inline"`
-		SBOM       bool `yaml:"sbom"`
-	} `yaml:"signing"`
-	Exceptions []struct {
+	Exceptions      []struct {
 		Service string `yaml:"service"`
 		Rule    string `yaml:"rule"`
 		Reason  string `yaml:"reason"`
@@ -87,6 +83,10 @@ type deliveryWindowEntrySchema struct {
 	Duration string `yaml:"duration"`
 	Timezone string `yaml:"timezone"`
 	Message  string `yaml:"message"`
+	Dates    []struct {
+		From  string `yaml:"from"`
+		Until string `yaml:"until"`
+	} `yaml:"dates"`
 }
 
 type metadataSchema struct {
@@ -103,6 +103,7 @@ type environmentSchema struct {
 	DeliverOn   *deliverOnSchema   `yaml:"deliver_on"`
 	Values      *valuesSchema      `yaml:"values"`
 	PullRequest *pullRequestSchema `yaml:"pull_request"`
+	Registry    string             `yaml:"registry"`
 }
 
 // readerFields are for the people who read the file, and extra for a
@@ -123,6 +124,7 @@ type serviceFields struct {
 	Image        bool               `yaml:"image"`
 	Verify       *verifySchema      `yaml:"verify"`
 	Write        *bool              `yaml:"write"`
+	Registry     string             `yaml:"registry"`
 	PullRequest  *pullRequestSchema `yaml:"pull_request"`
 	Promote      *promoteSchema     `yaml:"promote"`
 	Needs        *needsSchema       `yaml:"needs"`

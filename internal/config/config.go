@@ -29,7 +29,7 @@ var (
 	DefaultServiceFrom     = FromGitOpsRepo
 	DefaultServicesDir     = "services"
 	DefaultServicesCatalog = "services"
-	DefaultServiceFile     = "services.yaml"
+	DefaultServicesLocal   = "services.yaml"
 )
 
 // Config is a waas.yaml.
@@ -115,6 +115,9 @@ type Services struct {
 	Dir     string `yaml:"dir" json:"dir,omitempty"`
 	File    string `yaml:"file" json:"file,omitempty"`
 	Catalog string `yaml:"catalog" json:"catalog,omitempty"`
+	// Local is the repository's own block of services: only a services block,
+	// for how its services are built and tested.
+	Local string `yaml:"local" json:"local,omitempty"`
 }
 
 // Deliver is how deliveries run.
@@ -217,14 +220,15 @@ func parse(raw []byte) (*Config, []string) {
 	return &c, problems
 }
 
-// Local is the repository's waas.yaml: path when it is given (a file, or a
-// directory holding one), else the one in the working directory; nil when
-// path isn't given and there is none.
+// Local is the waas.yaml at path (a file, or a directory holding one), given
+// with -f; nil when none is. A repository's working directory isn't read: how
+// waas runs is the platform's, in the GitOps repository's waas.yaml, and what
+// a repository says about its own services is its services block.
 func Local(path string) (*Config, error) {
-	dir := path
-	if dir == "" {
-		dir = "."
+	if path == "" {
+		return nil, nil
 	}
+	dir := path
 	if info, err := os.Stat(dir); err == nil && info.IsDir() {
 		found, err := Find(dir)
 		if err != nil {

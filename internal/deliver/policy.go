@@ -62,7 +62,7 @@ func Subject(p *services.Plan, e services.Entry, root string) policy.Subject {
 	d := policy.Dockerfile{Path: path, Target: e.Build().Target, Args: e.Build().Args}
 	d.Content, d.Err = os.ReadFile(filepath.Join(root, path))
 	return policy.Subject{Service: e.Name(), Environment: p.Name, Dockerfile: d,
-		Signed: p.Signing != nil, SBOM: p.Signing.AttestsSBOM(), Digest: baseDigest}
+		Digest: baseDigest}
 }
 
 // Recheck checks e, a service of p, again, as a delivery from the plan is

@@ -86,8 +86,9 @@ and checks both take pushes before any delivery starts.`,
 				return errors.New("plan: a polyrepo (repository.monorepo: false) needs repository.service")
 			}
 			cmdutil.Fill(&r, c)
-			if forBuild {
-				reachable = true
+			if forBuild && !reachable {
+				// A pull request may read a public GitOps repository.
+				reachable = src.Repo != ""
 			}
 			r, err = r.Reach(from, base, s.Services.Dir, reachable)
 			if err != nil {
@@ -116,6 +117,12 @@ and checks both take pushes before any delivery starts.`,
 				}
 			} else if err := p.Admit(commitOf(cmd, c, merged)); err != nil {
 				return err
+			}
+			if !o.offline && p.Deliver && !p.Writes() {
+				// Nothing is written to GitOps, and a delivery checks its
+				// own image: there is nothing to compare, so no credentials.
+				o.offline = true
+				fmt.Fprintln(cmd.ErrOrStderr(), "ℹ️ No service writes to GitOps: planned offline, every service delivers")
 			}
 			if !o.offline && p.Deliver {
 				if err := planOnline(cmd, c, p, &l, src, &o); err != nil {
@@ -193,17 +200,17 @@ and checks both take pushes before any delivery starts.`,
 
 // request is what the settings s ask to deliver.
 func request(s *config.Config, byName bool) services.Request {
-	return services.Request{File: s.Services.File, Catalog: s.Services.Catalog, Repository: s.Repository.Name,
+	return services.Request{File: s.Services.File, Catalog: s.Services.Catalog, Local: s.Services.Local, Repository: s.Repository.Name,
 		Service: s.Repository.Service, Monorepo: *s.Repository.Monorepo, ByName: byName}
 }
 
 // gitopsSource returns the GitOps repository source or checkout directory.
 func gitopsSource(c ci.Context, s *config.Config, dir string, forBuild bool) gitops.Source {
-	if forBuild && dir == "" {
+	g := s.GitOps
+	// With no GitOps repository named, a build reads the one it runs in.
+	if forBuild && dir == "" && g.Repo == "" {
 		dir = "."
 	}
-
-	g := s.GitOps
 	host, user := ci.GitDefaults(c, g.Host, g.User)
 	return gitops.Source{Dir: dir, Repo: g.Repo, Host: host, Ref: g.Ref, User: user}
 }
@@ -225,8 +232,10 @@ func planOnline(cmd *cobra.Command, c ci.Context, p *services.Plan, l *config.La
 		l.GitOps = p.Config
 	}
 	s := l.Merged()
-	if s.Registry == "" {
-		return fmt.Errorf("plan: registry in waas.yaml, or --set registry=…, or $%s, or --offline", env.ArtifactRegistry)
+	for _, e := range p.Work() {
+		if s.Registry == "" && e.Registry() == "" {
+			return fmt.Errorf("plan: %s has no registry: in waas.yaml, or --set registry=…, or $%s, or the services file's, or --offline", e.Name(), env.ArtifactRegistry)
+		}
 	}
 	if o.commit == "" {
 		o.commit = c.Commit()

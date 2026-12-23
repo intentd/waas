@@ -14,8 +14,6 @@ type Subject struct {
 	Environment string
 	// Dockerfile is what its image builds from.
 	Dockerfile Dockerfile
-	// Signed says its image is signed; SBOM that its SBOM is attested.
-	Signed, SBOM bool
 	// Digest looks a reference's digest up, for a finding to suggest; nil,
 	// none is suggested.
 	Digest func(ref string) (string, error)
@@ -46,23 +44,7 @@ func (p *Policy) Check(s Subject, now time.Time) Findings {
 			return r.check(s.Dockerfile, s.Digest)
 		})...)
 	}
-	if r := p.Signing; r != nil {
-		out = append(out, p.rule(Signing, r.Rule, s, now, func() []string {
-			return r.check(s)
-		})...)
-	}
 	return append(out, p.CheckTime(s, now)...)
-}
-
-// check is what of s's signing r requires and s doesn't do.
-func (r *SigningRule) check(s Subject) []string {
-	switch {
-	case !s.Signed:
-		return []string{"its image isn't signed: set waas.yaml's deliver.signing"}
-	case r.SBOM && !s.SBOM:
-		return []string{"its image is signed without its SBOM: deliver.signing.sbom is false"}
-	}
-	return nil
 }
 
 // rule is the findings of one rule: violations finds them, unless the rule

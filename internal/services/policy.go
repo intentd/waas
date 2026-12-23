@@ -56,9 +56,6 @@ func parsePolicy(root object, environments, services []string) *policy.Policy {
 	if so, ok := po.Object(policy.ImageScan, "an object: {on_violation: ...}"); ok {
 		p.ImageScan = parseImageScan(so, environments, services)
 	}
-	if so, ok := po.Object(policy.Signing, "an object: {on_violation: ..., sbom: true}"); ok {
-		p.Signing = &policy.SigningRule{Rule: parseRule(so, environments, services), SBOM: so.Bool("sbom")}
-	}
 	if bo, ok := po.Object(policy.Blackout, "an object: {dates, timezone, message, ...}"); ok {
 		p.Blackout = parseBlackout(bo, environments, services)
 	}
@@ -100,17 +97,22 @@ func parseDeliveryWindow(o object, environments, services []string) *policy.Deli
 	}
 
 	for _, w := range o.Objects("windows", "a list", "an object: {schedule, duration, timezone, message}") {
-		r.Windows = append(r.Windows, policy.DeliveryWindow{
+		window := policy.DeliveryWindow{
 			Schedule: w.Text("schedule"),
 			Duration: w.Text("duration"),
 			Timezone: w.Text("timezone"),
 			Message:  w.Text("message"),
-		})
+		}
+		for _, d := range w.Objects("dates", "a list", "an object: {from, until}") {
+			window.Dates = append(window.Dates, policy.DateRange{From: d.Text("from"), Until: d.Text("until")})
+		}
+		r.Windows = append(r.Windows, window)
 	}
 
 	if err := r.Validate(); err != nil {
 		o.add("%s: %v", o.At, err)
 	}
+	r.PrintWarnings()
 
 	return r
 }

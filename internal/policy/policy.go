@@ -56,9 +56,6 @@ func (v OnViolation) Valid() bool {
 // BaseImages is the rule of the images a Dockerfile may build from.
 const BaseImages = "base_images"
 
-// Signing is the rule that images are signed.
-const Signing = "signing"
-
 // Blackout is the rule that prevents delivery during specified date ranges.
 const Blackout = "blackout"
 
@@ -66,7 +63,7 @@ const Blackout = "blackout"
 const Windows = "delivery_windows"
 
 // Rules are every rule's name, for exceptions to name.
-var Rules = []string{BaseImages, ImageScan, Signing, Blackout, Windows}
+var Rules = []string{BaseImages, ImageScan, Blackout, Windows}
 
 // DateLayout is how until is written: YYYY-MM-DD.
 const DateLayout = "2006-01-02"
@@ -77,18 +74,9 @@ type Policy struct {
 	OnViolation     OnViolation         `json:"on_violation,omitempty"`
 	BaseImages      *BaseImageRule      `json:"base_images,omitempty"`
 	ImageScan       *ImageScanRule      `json:"image_scan,omitempty"`
-	Signing         *SigningRule        `json:"signing,omitempty"`
 	Blackout        *BlackoutRule       `json:"blackout,omitempty"`
 	DeliveryWindows *DeliveryWindowRule `json:"delivery_windows,omitempty"`
 	Exceptions      []Exception         `json:"exceptions,omitempty"`
-}
-
-// SigningRule is that every image delivered is signed, as waas.yaml's
-// deliver.signing says, which a repository's own waas.yaml could otherwise
-// leave out; with SBOM, that its SBOM is attested too.
-type SigningRule struct {
-	Rule
-	SBOM bool `json:"sbom,omitempty"`
 }
 
 // Rule is what every rule has: its own on_violation, each environment's,
@@ -129,11 +117,16 @@ type DeliveryWindows []DeliveryWindow
 // Duration is how long the window remains open.
 // Timezone is the IANA time zone used to evaluate Schedule.
 // Message is the explanation reported when delivery is outside the allowed windows.
+// Dates limits it to those days.
 type DeliveryWindow struct {
 	Schedule string `json:"schedule"`
 	Duration string `json:"duration"`
 	Timezone string `json:"timezone,omitempty"`
 	Message  string `json:"message,omitempty"`
+	// Dates are the days it applies on, by its time zone, from and until
+	// inclusive, as blackout's are: a window that opens on one of them. None:
+	// every day its schedule says.
+	Dates []DateRange `json:"dates,omitempty"`
 }
 
 // Environment is a rule in one environment.

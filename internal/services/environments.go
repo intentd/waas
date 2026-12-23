@@ -33,6 +33,9 @@ type Environment struct {
 	// PullRequest, set, proposes the environment's writes as pull
 	// requests, under each service's own (PullRequestFor).
 	PullRequest *PullRequest `json:"-"`
+	// Registry is where the environment's images are pushed, under each
+	// service's own (RegistryFor); "" is waas.yaml's.
+	Registry string `json:"-"`
 }
 type Environments []Environment
 
@@ -47,6 +50,7 @@ func parseEnvironments(md object) Environments {
 			DeliverOn: parseDeliverOn(o, "deliver_on")}
 		e.Values = parseValues(o, "values")
 		e.PullRequest, _ = parsePullRequest(o, "pull_request")
+		e.Registry = checkRegistry(o)
 		switch {
 		case e.Name == "":
 			o.add("%s is missing its name", o.At)

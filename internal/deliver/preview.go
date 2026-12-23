@@ -178,7 +178,7 @@ func PlanOnline(ctx context.Context, p *services.Plan, o Online) error {
 // its image, its paths, and where it promotes from.
 func requestFor(p *services.Plan, e services.Entry, o Online) (Request, error) {
 	name := e.DeliveryName()
-	registry := strings.TrimSuffix(o.Registry, "/")
+	registry := strings.TrimSuffix(or(e.Registry(), o.Registry), "/")
 	r := Request{Service: name, Environment: p.Name, NoWrite: !e.Writes(), Repository: registry + "/" + name, Tag: o.Tag, Commit: o.Commit,
 		Paths: e.ComparedPaths()}
 	if !r.NoWrite {
@@ -197,7 +197,7 @@ func requestFor(p *services.Plan, e services.Entry, o Online) (Request, error) {
 		return Request{}, fmt.Errorf("%s: %w", e.Name(), err)
 	}
 	if from != nil {
-		r.Promote = &Source{Service: from.DeliveryName, Environment: from.Environment, Target: from.GitOps, Repository: registry + "/" + from.DeliveryName}
+		r.Promote = &Source{Service: from.DeliveryName, Environment: from.Environment, Target: from.GitOps, Repository: strings.TrimSuffix(or(from.Registry, o.Registry), "/") + "/" + from.DeliveryName}
 	}
 	if e.Imports() {
 		if r.Import, err = ImportFrom(filepath.Join(o.Root, dockerfileOf(e)), e.Build().Args, e.Verify()); err != nil {
@@ -214,4 +214,12 @@ func dockerfileOf(e services.Entry) string {
 		return f
 	}
 	return DefaultDockerfile
+}
+
+// or is a, else b.
+func or(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }

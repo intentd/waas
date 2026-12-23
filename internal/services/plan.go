@@ -79,6 +79,17 @@ func (p *Plan) Unchanged() string {
 	return p.Name + " runs every image already"
 }
 
+// Writes says a service of the plan writes its image to GitOps. A plan where
+// none does has nothing to read there or to check, and needs no credentials.
+func (p *Plan) Writes() bool {
+	for _, e := range p.Services {
+		if e.Writes() {
+			return true
+		}
+	}
+	return false
+}
+
 // Work are the services that change: those whose action isn't Unchanged,
 // every service for an offline plan.
 func (p *Plan) Work() Entries {
@@ -284,6 +295,9 @@ func targets(f *File, envs Environments, route Route, e Entry) (Entry, error) {
 		out[k] = v
 	}
 	out[fieldDeliveryName] = Key(e.Name(), route.Domain)
+	if r := RegistryFor(route.Environment, e); r != "" {
+		out["registry"] = r // where the image is pushed, even with write: false
+	}
 	if !e.Writes() {
 		return out, nil // written nowhere, promoted from nowhere
 	}
@@ -311,7 +325,8 @@ func targets(f *File, envs Environments, route Route, e Entry) (Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	out[fieldPromotion] = PromotionSource{Environment: src.Name, DeliveryName: Key(service, src.Domain), GitOps: from}
+	out[fieldPromotion] = PromotionSource{Environment: src.Name, DeliveryName: Key(service, src.Domain), GitOps: from,
+		Registry: RegistryFor(*src, as)}
 	return out, nil
 }
 

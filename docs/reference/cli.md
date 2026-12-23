@@ -10,8 +10,8 @@ Every command takes these two flags.
 
 | Flag | Default | What it is |
 |---|---|---|
-| `-f` | the working directory's | waas's settings: a `waas.yaml`, or a directory holding one |
-| `--set path=value` | | a field of `waas.yaml` by its dotted path, over the file's; repeat for more, the last winning |
+| `-f` | `$WAAS_FILE`, else none | waas's settings: a `waas.yaml`, or a directory holding one. A repository's working directory isn't read |
+| `--set path=value` | `$WAAS_SET`, one a line | a field of `waas.yaml` by its dotted path, over the file's; repeat for more, the last winning, and over `$WAAS_SET` |
 
 The value is YAML, so `true`, `3` and `[a, b]` are a boolean, a number and a list. Text that isn't valid YAML, such as `@here`, is taken as it is.
 
@@ -21,7 +21,7 @@ waas plan --set deliver.signing.key=gcpkms://projects/p/locations/l/keyRings/r/c
 waas notify --results results --set notify.mention=@here
 ```
 
-A path is checked as the file is, so `--set deliver.sign.key=…` is refused as an unknown field. What `--set` gives wins over the repository's `waas.yaml`, then the GitOps repository's, then the default.
+A path is checked as the file is, so `--set deliver.sign.key=…` is refused as an unknown field. What `--set` gives wins over a file given with `-f`, then the GitOps repository's `waas.yaml`, then the default.
 
 ## `waas validate`
 
@@ -29,7 +29,7 @@ A path is checked as the file is, so `--set deliver.sign.key=…` is refused as 
 waas validate [services file]
 ```
 
-Checks `waas.yaml` (`-f`, else the working directory's), what `--set` gives, and a services file: the one given, else the one `waas.yaml` names, else `services`. It lists everything wrong with them at once. `plan` and `deliver` check what they read too.
+Checks `waas.yaml` (`-f`), what `--set` gives, and a services file: the one given, else the one `waas.yaml` names, else `services`. It lists everything wrong with them at once. `plan` and `deliver` check what they read too.
 
 ## `waas plan`
 
@@ -59,11 +59,13 @@ waas deliver --plan plan.json --service NAME [--result FILE]
 
 | Flag | Default | What it is |
 |---|---|---|
-| `--plan` | `waas.yaml`'s `plan` | the plan file: everything about the service comes from there |
-| `--service` | | the service's name in the plan |
+| `-p`, `--plan` | `waas.yaml`'s `plan` | the plan file: everything about the service comes from there |
+| `-s`, `--service` | | the service's name in the plan |
 | `--result` | | write how the delivery ended to this file, for `notify` |
 | `--gitops-dir` | | a checkout of the GitOps repository, instead of cloning `gitops.repo` |
 | `--insecure` | | allow plain HTTP, for a local registry |
+
+When no service in the plan writes to GitOps (`write: false`, or `--build`), `plan` is offline without being asked: no `GIT_TOKEN` to write, no `ARTIFACT_REGISTRY`. A services file in the GitOps repository still needs read access, or `--gitops-dir`.
 
 `deliver` always runs from a plan. To deliver one service by hand, plan first: `waas plan --offline -o plan.json && waas deliver --plan plan.json --service api`.
 
@@ -77,8 +79,8 @@ waas build --plan plan.json --service NAME
 
 | Flag | Default | What it is |
 |---|---|---|
-| `--plan` | `waas.yaml`'s `plan` | the plan file: everything about the service comes from there |
-| `--service` | | the service's name in the plan |
+| `-p`, `--plan` | `waas.yaml`'s `plan` | the plan file: everything about the service comes from there |
+| `-s`, `--service` | | the service's name in the plan |
 
 `build` runs one service's `pre_build` tests, build, `post_build` tests and image scan, as `deliver` would, and publishes nothing: no push, signature or GitOps write. An imported image is verified, tested and scanned where it is. No registry setting is needed to name the image.
 
