@@ -54,11 +54,30 @@ It signs in as `Authorization: Bearer`: `WAAS_API_KEY` when set, else `WAAS_API_
   "run_url": "https://github.com/acme/shop-api/actions/runs/77",
   "image_tag": "build-12-sha-0bf6e22",
   "run_id": "77",
-  "triggered_by": "dev"
+  "triggered_by": "dev",
+  "vulnerabilities": [
+    {
+      "rule": "image_scan",
+      "on_violation": "warn",
+      "message": "api: reg.example/shop/api-shop-staging:build-12-sha-0bf6e22 has 1 known vulnerability (1 CRITICAL)",
+      "vulnerabilities": [
+        {
+          "id": "CVE-2026-12345",
+          "package": "example-library",
+          "installed": "1.2.0",
+          "fixed": "1.2.5",
+          "severity": "CRITICAL",
+          "url": "https://example.com/advisory"
+        }
+      ]
+    }
+  ]
 }
 ```
 
 `status` is `success` or `failure`; `outcome` is `built`, `imported`, `promoted` or `unchanged`, left out when it failed before deciding. `timestamp` is UTC with no zone.
+
+`vulnerabilities` holds the findings of the policy's [`image_scan`](services-file.md#policy), whether it warned or denied: every vulnerability of the severities the policy names, the most severe first. `fixed` and `url` are left out when there is none. The whole field is left out when the scan found nothing or no image was scanned, as for a promotion, so its absence doesn't mean the image has no known vulnerabilities.
 
 The recorded delivery's link goes in the run's summary and its notice: `service_link` filled from the record, else the `url` the endpoint answers with (`{"url": "https://…"}`).
 

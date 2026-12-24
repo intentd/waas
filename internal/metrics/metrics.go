@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/intentd/waas/internal/notify"
+	"github.com/intentd/waas/internal/policy"
 )
 
 // Delivery is one delivery of one service, as the endpoint receives it.
@@ -39,6 +40,10 @@ type Delivery struct {
 	// RunID is the CI's id of the run.
 	RunID       string `json:"run_id"`
 	TriggeredBy string `json:"triggered_by"`
+	// Vulnerabilities are the image scan's findings, each with the
+	// vulnerabilities it found; none when nothing was found or no image
+	// was scanned.
+	Vulnerabilities policy.Findings `json:"vulnerabilities,omitempty"`
 }
 
 // Fill sets d from a delivery's result r (waas deliver --result): its

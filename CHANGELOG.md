@@ -2,6 +2,10 @@
 
 Notable changes to waas. It is before 1.0, so a minor version may change fields and defaults: **Changed** lists each one that can break an existing setup.
 
+## Unreleased
+
+### Added
+
 ## 0.2.0
 
 ### Added
@@ -20,6 +24,7 @@ Notable changes to waas. It is before 1.0, so a minor version may change fields 
 - **`delivery_windows`** takes several windows, and each can limit itself to `dates`, as `blackout`'s: a one-off window for an emergency rollout.
 - `$WAAS_SET` and `$WAAS_FILE`, for a CI with no inputs of its own to say where the GitOps repository is.
 - `-p` and `-s` for `--plan` and `--service`, on `waas build` and `waas deliver`.
+- **Vulnerabilities in delivery records**: a record sent to `dashboards.deliveries` carries the image scan's findings in `vulnerabilities`, when there are any ([Recording deliveries](docs/reference/environment.md#recording-deliveries)).
 - A release's notes are its section of this file.
 
 ### Changed

@@ -97,7 +97,7 @@ service with write: false, it stops once the image is pushed and signed.`,
 				}
 			}
 			if res.Outcome.Recorded() {
-				if l, ok := record(cmd, c, metrics.From(s.Dashboards), r); ok {
+				if l, ok := record(cmd, c, metrics.From(s.Dashboards), r, res.Findings); ok {
 					r.Links = append(r.Links, l)
 				}
 			}
@@ -131,9 +131,10 @@ service with write: false, it stops once the image is pushed and signed.`,
 // dashboards.deliveries), when it says somewhere, and is where it can be
 // seen; ok false when nowhere. A record that fails is reported, never
 // failing the delivery.
-func record(cmd *cobra.Command, c ci.Context, s metrics.Settings, r notify.Result) (dashboard.Link, bool) {
+func record(cmd *cobra.Command, c ci.Context, s metrics.Settings, r notify.Result, scanned policy.Findings) (dashboard.Link, bool) {
 	var d metrics.Delivery
 	metrics.Fill(&d, r)
+	d.Vulnerabilities = scanned
 	link, recorded, err := s.WithSecrets().Record(cmd.Context(), c, d)
 	switch {
 	case err != nil:
