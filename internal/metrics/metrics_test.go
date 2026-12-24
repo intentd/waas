@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -109,7 +110,7 @@ func TestFill(t *testing.T) {
 	Fill(&d, r)
 	want := Delivery{Service: "api-shop", Environment: "production", Outcome: "built", Status: "failure",
 		ImageTag: "build-3", Duration: 61}
-	if d != want {
+	if !reflect.DeepEqual(d, want) {
 		t.Errorf("Fill:\n got %+v\nwant %+v", d, want)
 	}
 }
