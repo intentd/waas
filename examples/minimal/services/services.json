@@ -1,11 +1,9 @@
 {
-  "metadata": {
-    "description": "Every repository's services, one entry per service",
+  "description": "Every repository's services, one entry per service",
     "environments": [
       { "name": "staging", "branch": "dev", "domain": "shop-staging" },
       { "name": "production", "branch": "main", "domain": "shop" }
-    ]
-  },
+    ],
   "repositories": {
     "shop-web": {
       "project": { "type": "nx", "version": "22.x" }

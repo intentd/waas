@@ -25,10 +25,9 @@ You need a container registry to push images to, and a Git repository where waas
 **1. Describe your services** in the GitOps repository, at `services/services.yaml`:
 
 ```yaml
-metadata:
-  environments:
-    - { name: staging, branch: dev, domain: shop-staging, deliver_on: push }
-    - { name: production, branch: main, domain: shop }
+environments:
+  - { name: staging, branch: dev, domain: shop-staging, deliver_on: push }
+  - { name: production, branch: main, domain: shop }
 
 repositories:
   shop-api: { project: { type: dotnet, version: "9.0.x" } }
@@ -67,7 +66,7 @@ Push to `dev`, and `api` is built and its tag written to `api-shop-staging`. Mer
 Using GitLab or something else? See [other CIs](#other-cis).
 
 > [!TIP]
-> - If another system manages a service's tag, set write: false. waas will stop after publishing the image.
+> - If another system manages a service's tag, set `write: false`. waas will stop after publishing the image.
 > - When no service writes, `plan` needs no `GIT_TOKEN` or `ARTIFACT_REGISTRY`, so waas also works as one uniform build, test and publish step.
 > - If a GitOps controller such as Argo CD or Flux watches that repository, it syncs the change to your cluster.
 
@@ -87,6 +86,8 @@ Each command hands the next a file, so each can run in its own job. Your CI only
 
 ## Configuration
 
+waas is three layers laid on one another, guided by a policy: an **environment** says where things deliver, a **repository** what its services share, and a **service** its own. Each layer sets the same things (`values`, `registry`, `pull_request`, ...) and the one closest to the service wins.
+
 The platform holds how waas runs and where everything goes, in the GitOps repository. A service repository holds only how its own services are made:
 
 | File | Where | Says | Reference |
@@ -98,6 +99,45 @@ The platform holds how waas runs and where everything goes, in the GitOps reposi
 A repository has no `waas.yaml`, and it can't say where it delivers: that is on its entry in the catalog, which the platform reviews. To add a service, the platform registers it; the repository describes it. To change how every service delivers, change it once.
 
 For many repositories, keep your own copy of the workflow in the GitOps repository and have each service repository call it. [`examples/acme`](examples/acme/) is a complete setup.
+
+## Check a pull request
+
+waas can build and test every service in a repository when a pull request is opened. It plans against the pull request's target branch and runs the same tests, build and image scan as a delivery, but publishes nothing.
+
+### GitHub Actions
+
+```yaml
+on: pull_request
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: intentd/waas/templates/github/build@v0
+        with:
+          set: gitops.repo=acme/gitops
+        env:
+          GIT_TOKEN: "${{ secrets.GIT_TOKEN }}"
+```
+
+The token needs read access to the GitOps repository. The job needs no credentials that can publish: a pull request's build runs code from the pull request.
+
+### Other CI systems
+
+waas is not tied to GitHub Actions. You can run the same commands in any CI system or locally:
+
+```console
+waas plan --build --branch main -o plan.json
+waas build --plan plan.json --service api
+```
+
+Here, `main` is the pull request's target branch. Run `waas build` for each service in the repository.
+
+It needs Docker, Trivy if the policy scans images, and read access to the GitOps repository. If the services file is in the repository or a local checkout (`--gitops-dir`), no credentials are needed.
+
+See [`waas build`](docs/reference/cli.md#waas-build).
 
 ### Delivery order
 
@@ -114,17 +154,6 @@ Both build in parallel. `storefront`'s tag is written only after `api`'s. This o
 ### Policy
 
 The platform can set rules that a service can't override: allowed or blocked base images, digest pinning, image scanning, blackout dates and delivery windows, including one-off windows on given dates. Each rule warns or denies. Exceptions are the platform's to give, and they expire. See [policy](docs/reference/services-file.md#policy).
-
-## Check a pull request
-
-`waas build` runs the same tests, build and image scan as a delivery, and publishes nothing:
-
-```console
-waas plan --build --branch main -o plan.json   # main: the pull request's target
-waas build --plan plan.json --service api
-```
-
-It needs Docker, Trivy if the policy scans images, and read access to the GitOps repository, unless the services file is in the repository or a local checkout (`--gitops-dir`): then it needs no credentials, and runs on your machine like a unit test. A pull request's build runs its code, so give that job no credentials that can publish. See [`waas build`](docs/reference/cli.md#waas-build).
 
 ## Other CIs
 

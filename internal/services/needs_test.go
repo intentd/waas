@@ -7,11 +7,10 @@ import (
 
 func TestParse_Needs(t *testing.T) {
 	_, err := Parse("s.yaml", []byte(`
-metadata:
-  environments:
-    - { name: dev, branch: dev }
-    - { name: staging, branch: release }
-    - { name: production, branch: main }
+environments:
+  - { name: dev, branch: dev }
+  - { name: staging, branch: release }
+  - { name: production, branch: main }
 repositories:
   payments: {}
 services:
@@ -85,11 +84,10 @@ services:
 
 func TestParse_NeedsEnvironments(t *testing.T) {
 	_, err := Parse("s.yaml", []byte(`
-metadata:
-  environments:
-    - { name: dev, branch: dev }
-    - { name: staging, branch: release }
-    - { name: production, branch: main }
+environments:
+  - { name: dev, branch: dev }
+  - { name: staging, branch: release }
+  - { name: production, branch: main }
 repositories:
   payments: {}
 services:
@@ -102,10 +100,9 @@ services:
 	}
 
 	_, err = Parse("s.yaml", []byte(`
-metadata:
-  environments:
-    - { name: dev, branch: dev }
-    - { name: staging, branch: release }
+environments:
+  - { name: dev, branch: dev }
+  - { name: staging, branch: release }
 repositories:
   payments: {}
 services:
@@ -157,10 +154,9 @@ services:
 		{
 			name: "dependency uses pull request",
 			yaml: `
-metadata:
-  environments:
-    - name: production
-      branch: main
+environments:
+  - name: production
+    branch: main
 repositories:
   payments: {}
 services:
@@ -187,14 +183,12 @@ services:
 
 func TestParse_NeedsWrites_RepositoryDisablesPullRequest(t *testing.T) {
 	yaml := `
-metadata:
-  default_environments: [development, staging, production]
-  environments:
-    - name: staging
-      branch: dev
-    - name: production
-      branch: main
-      pull_request: {}
+environments:
+  - name: staging
+    branch: dev
+  - name: production
+    branch: main
+    pull_request: {}
 
 repositories:
   payments:

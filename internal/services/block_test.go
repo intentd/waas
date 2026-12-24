@@ -24,8 +24,7 @@ func writeFiles(t *testing.T, files map[string]string) string {
 }
 
 const platform = `
-metadata:
-  environments: [ { name: production, branch: main } ]
+environments: [ { name: production, branch: main } ]
 repositories:
   shop: { project: { type: dotnet } }
 services:
@@ -78,7 +77,7 @@ func TestBlock_Refuses(t *testing.T) {
 		"where it goes":       {"services:\n  - { name: api, environments: [production] }\n", "environments is the platform's"},
 		"not registered":      {"services:\n  - { name: ledger }\n", `"ledger" isn't registered for shop`},
 		"another repository":  {"services:\n  - { name: billing }\n", `"billing" isn't registered for shop`},
-		"the platform's keys": {"metadata: {}\nservices:\n  - { name: api }\n", "metadata is the platform's"},
+		"the platform's keys": {"environments: []\nservices:\n  - { name: api }\n", "environments is the platform's"},
 		"a policy":            {"policy: {}\nservices:\n  - { name: api }\n", "policy is the platform's"},
 		"a cycle":             {"services:\n  - { name: api, needs: [web] }\n  - { name: web, needs: [api] }\n", "cycle"},
 	} {
@@ -122,5 +121,56 @@ services:
 	_, err = Parse("services.yaml", []byte("policy:\n  delivery_windows:\n    windows:\n      - { schedule: '0 14 * * *', duration: 2h, dates: [ { from: nope } ] }\nservices:\n  - { name: api }\n"))
 	if err == nil || !strings.Contains(err.Error(), "dates[0].from") {
 		t.Errorf("a bad date: %v", err)
+	}
+}
+
+// A block's defaults are what every service has in common: build.paths add up
+// from the defaults to the service's own, tests merge by name.
+func TestBlock_Defaults(t *testing.T) {
+	m, err := resolveBlock(t, `
+defaults:
+  build: { paths: [Dockerfile, libs] }
+  tests: [ { name: lint, run: make lint } ]
+services:
+  - { name: api, build: { paths: [apps/api] }, tests: [ { name: unit, run: dotnet test } ] }
+  - { name: web }
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := func(e Entry) []any { return pathsOf(e) }
+	if got := paths(m.All[0]); len(got) != 3 || got[0] != "Dockerfile" || got[2] != "apps/api" {
+		t.Errorf("api's paths: %v", got)
+	}
+	if got := paths(m.All[1]); len(got) != 2 || got[1] != "libs" {
+		t.Errorf("web, with no block entry of its own, takes the defaults: %v", got)
+	}
+	if got := TestsOf(m.All[0]); len(got) != 2 {
+		t.Errorf("api's tests: %v", got)
+	}
+}
+
+func TestBlock_DefaultsRefused(t *testing.T) {
+	for name, tc := range map[string]struct{ block, want string }{
+		"the platform's": {"defaults:\n  registry: docker.io/x\nservices:\n  - { name: api }\n", "registry"},
+		"needs":          {"defaults:\n  needs: [api]\nservices:\n  - { name: api }\n", "needs"},
+		"a bad path":     {"defaults:\n  build: { paths: 3 }\nservices:\n  - { name: api }\n", "expected a list"},
+	} {
+		if _, err := resolveBlock(t, tc.block); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", name, err, tc.want)
+		}
+	}
+}
+
+func TestValidateBlock(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"ok/services.yaml":  "defaults: { build: { paths: [libs] } }\nservices:\n  - { name: api }\n  - { name: web }\n",
+		"bad/services.yaml": "services:\n  - { name: api, registry: docker.io/x }\n",
+	})
+	if _, n, err := ValidateBlock(filepath.Join(dir, "ok/services")); err != nil || n != 2 {
+		t.Errorf("a block: %d, %v", n, err)
+	}
+	if _, _, err := ValidateBlock(filepath.Join(dir, "bad/services")); err == nil || !strings.Contains(err.Error(), "registry is the platform's") {
+		t.Errorf("a platform field: %v", err)
 	}
 }

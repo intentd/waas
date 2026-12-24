@@ -11,7 +11,6 @@ import (
 )
 
 const catalog = `{
-  "metadata": {"default_environments": ["staging", "production"]},
   "repositories": {
     "shop": {"project": {"type": "nx", "version": "24.x", "image": "mirror/node"}}
   },

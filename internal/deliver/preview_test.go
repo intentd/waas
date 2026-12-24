@@ -63,7 +63,7 @@ func planFixture(t *testing.T) (*services.Plan, Online, *fakes) {
 		t.Fatal(err)
 	}
 	file := filepath.Join(t.TempDir(), "services.json")
-	doc := `{"metadata": {"environments": [{"name": "staging", "branch": "dev", "domain": "staging"}, {"name": "production", "branch": "main", "domain": "production"}]},
+	doc := `{"environments": [{"name": "staging", "branch": "dev", "domain": "staging"}, {"name": "production", "branch": "main", "domain": "production"}],
 	  "services": [{"name": "api"}, {"name": "web"}]}`
 	if err := os.WriteFile(file, []byte(doc), 0o644); err != nil {
 		t.Fatal(err)

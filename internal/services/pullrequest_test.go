@@ -13,15 +13,14 @@ import (
 func TestPlan_PullRequest(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "services.yaml")
 	doc := `
-metadata:
-  environments:
-    - { name: staging, branch: dev }
-    - { name: production, branch: main, pull_request: { title: "{environment}: {app} at {image_tag}" } }
+environments:
+  - { name: staging, branch: dev }
+  - { name: production, branch: main, pull_request: { title: "{environment}: {app} at {image_tag}" } }
 services:
   - { name: api }
   - { name: web, pull_request: { description: "From {service}." } }
   - { name: cron, pull_request: false }
-  - { name: ui, image: true, write: false }
+  - { name: ui, import: true, write: false }
 `
 	if err := os.WriteFile(path, []byte(doc), 0o644); err != nil {
 		t.Fatal(err)
@@ -80,8 +79,8 @@ func TestPullRequestFor_Repository(t *testing.T) {
 repositories:
   vault: { pull_request: { title: "Vault {image_tag}" } }
 services:
-  - { repository: vault, name: vault, image: true, pull_request: { description: "Read the notes." } }
-  - { repository: vault, name: agent, image: true, pull_request: false }
+  - { repository: vault, name: vault, import: true, pull_request: { description: "Read the notes." } }
+  - { repository: vault, name: agent, import: true, pull_request: false }
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -105,8 +104,7 @@ func TestPullRequest_Fill(t *testing.T) {
 
 func TestParse_PullRequestProblems(t *testing.T) {
 	_, err := Parse("s.yaml", []byte(`
-metadata:
-  environments: [{ name: staging, branch: dev, pull_request: "yes" }]
+environments: [{ name: staging, branch: dev, pull_request: "yes" }]
 services:
   - { name: a, pull_request: true }
   - { name: b, pull_request: { title: "{name} {image_tag}" } }
@@ -116,7 +114,7 @@ services:
   - { name: g, write: false, pull_request: false }
 `))
 	for _, want := range []string{
-		"metadata.environments[0].pull_request must be false, or an object of title and description",
+		"environments[0].pull_request must be false, or an object of title and description",
 		"services[0].pull_request must be false, or an object of title and description ({} for the defaults)",
 		"services[1].pull_request.title: {name} is not a placeholder ({app}, {environment}, {service}, {image_tag})",
 		"services[2]: write: false writes nothing to propose: drop pull_request",

@@ -29,11 +29,9 @@ import (
 // test in its own image before the build, and after it one on the image and,
 // with jig installed, one in a cluster; api restores its .NET project in
 // the SDK's image, by its own run, and runs a test there.
-const servicesFile = `metadata:
-  deliver_on: merged
-  environments:
-    - { name: staging, branch: dev, domain: shop-staging }
-    - { name: production, branch: main, domain: shop }
+const servicesFile = `environments:
+  - { name: staging, branch: dev, domain: shop-staging }
+  - { name: production, branch: main, domain: shop }
 repositories:
   shop:
     project: { type: dotnet, version: "9.0.x" }

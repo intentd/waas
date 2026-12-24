@@ -7,6 +7,9 @@ Notable changes to waas. It is before 1.0, so a minor version may change fields 
 ### Added
 
 - **A repository's block.** A service repository describes how its own services are built and tested in a `services.yaml` of its own, with only a `services` block (`project`, `build`, `tests`, `needs`, …). The platform's catalog registers which services it may deliver and says where each goes; a repository setting what is the platform's, or a service the platform hasn't registered, is refused ([a repository's block](docs/reference/services-file.md#a-repositorys-block)). `services.local` names another file.
+- **`defaults` in a repository's block**: what every service of a monorepo has in common (`project`, `build`, `tests`), with `build.paths` adding up from the defaults to each service's own.
+- **`waas plan` from the GitOps repository plans the whole catalog** when no repository is named, so a platform can plan locally with no `services.file`.
+- **`waas validate`** checks a repository's own block, with nothing from the platform's file.
 - **`registry` per environment, repository or service** in the services file, over `waas.yaml`'s: a service that goes to another registry says so where the platform reviews it. Promotion copies between them ([registry](docs/reference/services-file.md#registry)).
 - **`waas build`**, with `waas plan --build`: a delivery's `pre_build` tests, build, `post_build` tests and image scan, publishing nothing. For checking a pull request with the rules the platform already declared. `deliver` refuses a plan made for it ([`waas build`](docs/reference/cli.md#waas-build)).
 - **`needs`**: in a monorepo, a service's GitOps write waits for the services it names to be written first, with an optional `timeout`. Builds stay parallel ([delivery dependencies](docs/reference/services-file.md#delivery-dependencies)).
@@ -20,11 +23,15 @@ Notable changes to waas. It is before 1.0, so a minor version may change fields 
 ### Changed
 
 - **Breaking: a repository's `waas.yaml` isn't read.** How waas runs is the platform's, in the GitOps repository's `waas.yaml`; a repository has only its services block. What a repository's file said goes in `--set` or `$WAAS_SET` (`gitops.repo`, `repository.*`, `notify.*`), or `-f`. waas.yaml's own working directory is no longer looked in.
+- **Breaking: `metadata` is gone.** `environments` is a top-level key of the services file. `default_environments` is `default: false` on the environments a service delivers to only when it names them, the file-wide `deliver_on` is each environment's own (default `merged`), and `description`, `notes`, `maintainer`, `requires` and `extra` on the file are `name` and `description`.
+- **Breaking: `image: true` is `import: true`,** and `verify` goes inside it: `import: { verify: { key: … } }`.
 - **Breaking: `delivery_window` is `delivery_windows`,** with its windows under `windows`: `{ schedule, duration, timezone, message }` each.
 - **Breaking: `services` has defaults.** `services.from` is `gitops` (was `repository`), `services.dir` is `services` (was the root) and `services.catalog` is `services` (was none). `services.file` is the repository's name, as before.
 - **Breaking: policy exceptions are scoped to one repository, service, environment and rule.** Each `exceptions` entry needs `repository`, `service`, `environment`, `rule`, `reason` and `until`, and excuses exactly that: a service of the same name in another repository or environment isn't covered. A duplicate entry is refused ([policy](docs/reference/services-file.md#policy)).
 - **`plan` is offline when no service writes to GitOps**, as `--offline` is, so it needs neither `GIT_TOKEN` nor `ARTIFACT_REGISTRY`. Every service delivers, and each delivery checks the registry itself.
 - `delivery_windows` and `blackout` are checked again just before a service is written to GitOps, so a build that ran past the end of a window doesn't write.
+
+- `waas validate` reads the working directory's `waas.yaml` (and `services/services`), as it is about the files there; `plan` and `deliver` don't.
 
 ### Removed
 

@@ -83,7 +83,7 @@ func TestPlan_Outputs(t *testing.T) {
 	t.Setenv("WAAS_MERGED", "true")
 	dir := t.TempDir()
 	file := filepath.Join(dir, "s.json")
-	doc := `{"metadata": {"environments": [{"name": "staging", "branch": "dev", "domain": "s"}, {"name": "live", "branch": "main", "domain": "l"}]},
+	doc := `{"environments": [{"name": "staging", "branch": "dev", "domain": "s"}, {"name": "live", "branch": "main", "domain": "l"}],
 	  "services": [{"name": "a"}, {"name": "b", "environments": ["staging"]}]}`
 	if err := os.WriteFile(file, []byte(doc), 0o644); err != nil {
 		t.Fatal(err)
@@ -118,7 +118,7 @@ func TestPlan_OnlineOnly(t *testing.T) {
 	t.Setenv("ARTIFACT_REGISTRY", "")
 	t.Setenv("GIT_TOKEN", "t")
 	file := filepath.Join(t.TempDir(), "s.json")
-	doc := `{"metadata": {"environments": [{"name": "live", "branch": "main", "domain": "l"}]}, "services": [{"name": "a"}]}`
+	doc := `{"environments": [{"name": "live", "branch": "main", "domain": "l"}], "services": [{"name": "a"}]}`
 	if err := os.WriteFile(file, []byte(doc), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -141,8 +141,8 @@ func TestPlan_GitOpsSummary(t *testing.T) {
 	t.Setenv("WAAS_MERGED", "true")
 	dir := t.TempDir()
 	file := filepath.Join(dir, "s.json")
-	doc := `{"metadata": {"environments": [{"name": "live", "branch": "main", "domain": "l",
-	    "values": {"path": "clusters/{environment}/apps.yaml", "image": {"ref": "image"}}}]},
+	doc := `{"environments": [{"name": "live", "branch": "main", "domain": "l",
+	    "values": {"path": "clusters/{environment}/apps.yaml", "image": {"ref": "image"}}}],
 	  "services": [{"name": "a"}, {"name": "b", "values": {"key": "apps.{name}", "image": {"repository": "image.repository", "tag": "image.tag", "digest": "image.digest"}}}]}`
 	if err := os.WriteFile(file, []byte(doc), 0o644); err != nil {
 		t.Fatal(err)

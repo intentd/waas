@@ -128,3 +128,37 @@ func TestExampleImages(t *testing.T) {
 		}
 	}
 }
+
+// validate checks the files in the working directory: in a GitOps repository
+// its waas.yaml and catalog, in a service repository its block.
+func TestValidate_WorkingDirectory(t *testing.T) {
+	write := func(dir, name, body string) {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitops := t.TempDir()
+	write(gitops, "waas.yaml", "registry: ghcr.io/acme\n")
+	write(gitops, "services/services.yaml", "services:\n  - { repository: shop, name: api }\n  - { repository: shop, name: web }\n")
+	t.Chdir(gitops)
+	var out bytes.Buffer
+	if err := run([]string{"validate"}, &out); err != nil || !strings.Contains(out.String(), "waas.yaml") || !strings.Contains(out.String(), "2 services") {
+		t.Errorf("a GitOps repository: %v\n%s", err, out.String())
+	}
+
+	repo := t.TempDir()
+	write(repo, "services.yaml", "defaults: { build: { paths: [libs] } }\nservices:\n  - { name: api }\n")
+	t.Chdir(repo)
+	out.Reset()
+	if err := run([]string{"validate"}, &out); err != nil || !strings.Contains(out.String(), "a repository's block, 1 service") {
+		t.Errorf("a repository's block: %v\n%s", err, out.String())
+	}
+	write(repo, "services.yaml", "services:\n  - { name: api, registry: docker.io/x }\n")
+	if err := run([]string{"validate"}, io.Discard); err == nil || !strings.Contains(err.Error(), "registry is the platform's") {
+		t.Errorf("a platform field in a block: %v", err)
+	}
+}

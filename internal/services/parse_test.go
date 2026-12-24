@@ -2,7 +2,6 @@ package services
 
 import (
 	"encoding/json"
-	"fmt"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -11,8 +10,6 @@ import (
 
 // catalogYAML is catalog, written in YAML.
 const catalogYAML = `
-metadata:
-  default_environments: [staging, production]
 repositories:
   shop:
     project: { type: nx, version: "24.x", image: mirror/node }
@@ -146,28 +143,28 @@ func TestLoad_NotFoundIsNotExist(t *testing.T) {
 	}
 }
 
+// An entry without environments delivers to every environment, except one that
+// says default: false.
 func TestDefaultEnvironments(t *testing.T) {
-	declared := Environments{{Name: "dev"}, {Name: "prod"}}
 	for name, tc := range map[string]struct {
-		v        any
 		declared Environments
 		want     []string
 	}{
-		"listed wins": {[]any{"qa"}, declared, []string{"qa"}},
-		"declared":    {nil, declared, []string{"dev", "prod"}},
-		"neither":     {nil, nil, DefaultEnvironments},
+		"all":     {Environments{{Name: "dev", Default: true}, {Name: "prod", Default: true}}, []string{"dev", "prod"}},
+		"opt out": {Environments{{Name: "dev", Default: true}, {Name: "preview"}, {Name: "prod", Default: true}}, []string{"dev", "prod"}},
+		"neither": {nil, DefaultEnvironments},
 	} {
 		t.Run(name, func(t *testing.T) {
-			md := object{m: map[string]any{"default_environments": tc.v}, add: nop}
-			if got := defaultEnvironments(md, tc.declared); !reflect.DeepEqual(got, tc.want) {
+			if got := defaultEnvironments(tc.declared); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("got %v, want %v", got, tc.want)
 			}
 		})
 	}
-	var problems []string
-	md := object{At: "metadata", m: map[string]any{"default_environments": "qa"}, add: func(f string, a ...any) { problems = append(problems, fmt.Sprintf(f, a...)) }}
-	defaultEnvironments(md, nil)
-	if len(problems) != 1 || problems[0] != "metadata.default_environments must be a list" {
-		t.Errorf("not a list: %q", problems)
+	f, err := Parse("s.yaml", []byte("environments:\n  - { name: dev }\n  - { name: preview, default: false }\n  - { name: prod }\nservices:\n  - { name: a }\n"))
+	if err != nil || !reflect.DeepEqual(f.DefaultEnvironments, []string{"dev", "prod"}) {
+		t.Errorf("default: false: %v %v", err, f)
+	}
+	if _, err := Parse("s.yaml", []byte("environments:\n  - { name: dev, default: maybe }\nservices: []\n")); err == nil {
+		t.Error("a default that isn't a boolean was accepted")
 	}
 }

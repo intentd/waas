@@ -8,10 +8,10 @@ import (
 func TestParse_Image(t *testing.T) {
 	f, err := Parse("s.yaml", []byte(`
 services:
-  - { name: keycloak, image: true, build: { dockerfile: keycloak/Dockerfile },
-      verify: { keyless: { identity: "^https://github.com/keycloak/", issuer: "https://token.actions.githubusercontent.com" } },
+  - { name: keycloak, build: { dockerfile: keycloak/Dockerfile },
+      import: { verify: { keyless: { identity: "^https://github.com/keycloak/", issuer: "https://token.actions.githubusercontent.com" } } },
       tests: [{ name: smoke, run: "true", phase: post_build }] }
-  - { name: otel, image: true, verify: { key: cosign.pub } }
+  - { name: otel, import: { verify: { key: cosign.pub } } }
   - { name: api }
 `))
 	if err != nil {
@@ -39,22 +39,22 @@ func TestParse_ImageProblems(t *testing.T) {
 repositories:
   images: { project: { type: dotnet } }
 services:
-  - { repository: images, name: a, image: true }
-  - { name: b, image: true, build: { target: run } }
-  - { name: c, image: true, tests: [{ name: unit, run: "true" }] }
-  - { name: d, verify: { key: k } }
-  - { name: e, image: true, verify: {} }
-  - { name: f, image: true, verify: { keyless: { identity: "^x" } } }
-  - { name: g, image: true, verify: { key: k, keyless: { identity: "^x", issuer: i } } }
+  - { repository: images, name: a, import: true }
+  - { name: b, import: true, build: { target: run } }
+  - { name: c, import: true, tests: [{ name: unit, run: "true" }] }
+  - { name: d, import: { run: x } }
+  - { name: e, import: { verify: {} } }
+  - { name: f, import: { verify: { keyless: { identity: "^x" } } } }
+  - { name: g, import: { verify: { key: k, keyless: { identity: "^x", issuer: i } } } }
 `))
 	for _, want := range []string{
-		"services[0]: image: true delivers an image as it is: there's no project to build",
-		"services[1]: image: true delivers its Dockerfile's one FROM: build takes only dockerfile",
+		"services[0]: import: true delivers an image as it is: there's no project to build",
+		"services[1]: import: true delivers its Dockerfile's one FROM: build takes only dockerfile",
 		"services[2]: test unit runs before a build",
-		"services[3].verify checks an imported image: it needs image: true",
-		"services[4].verify: a key, or keyless",
-		"services[5].verify.keyless needs the identity and issuer",
-		"services[6].verify: sign with a key or keyless, not both",
+		"services[3].import.run: import takes only verify",
+		"services[4].import.verify: a key, or keyless",
+		"services[5].import.verify.keyless needs the identity and issuer",
+		"services[6].import.verify: sign with a key or keyless, not both",
 	} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want %q in:\n%v", want, err)

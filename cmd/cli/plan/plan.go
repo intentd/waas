@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -61,6 +62,10 @@ and checks both take pushes before any delivery starts.`,
 			// The services file: in this repository, or in the GitOps
 			// repository, cloned once for the plan to read too.
 			src := gitopsSource(c, s, o.gitopsDir, forBuild)
+			// Run in the GitOps repository itself, with no repository named,
+			// it plans every service of its catalog.
+			whole := s.Services.EffectiveServiceFrom() == services.FromGitOps && inWorkingDir(src.Dir) &&
+				s.Services.File == "" && s.Repository.Name == "" && s.Repository.Service == "" && env.Get(env.Repository, "") == ""
 			from, base, reachable := s.Services.EffectiveServiceFrom(), ".", true
 			switch from {
 			case services.FromRepository:
@@ -86,6 +91,10 @@ and checks both take pushes before any delivery starts.`,
 				return errors.New("plan: a polyrepo (repository.monorepo: false) needs repository.service")
 			}
 			cmdutil.Fill(&r, c)
+			if whole {
+				r.Whole, r.Repository, r.Monorepo = true, "", true
+				fmt.Fprintln(cmd.ErrOrStderr(), "ℹ️ Planning every service of the catalog: no repository named (--set repository.name=… for one)")
+			}
 			if forBuild && !reachable {
 				// A pull request may read a public GitOps repository.
 				reachable = src.Repo != ""
@@ -291,4 +300,26 @@ func gitopsConfig(dir string) (*config.Config, error) {
 		return nil, fmt.Errorf("plan: %w", err)
 	}
 	return c, nil
+}
+
+// inWorkingDir says dir, a local GitOps checkout, is the working directory:
+// the repository waas runs in is the GitOps repository.
+func inWorkingDir(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	a, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return false
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return false
+	}
+	b, err := filepath.EvalSymlinks(wd)
+	if err != nil {
+		return false
+	}
+	a, _ = filepath.Abs(a)
+	return a == b
 }

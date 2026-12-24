@@ -91,7 +91,7 @@ func TestPlan_RepositoryBlock(t *testing.T) {
 	t.Setenv("GIT_TOKEN", "t")
 	dir := t.TempDir()
 	origin, clone := filepath.Join(dir, "origin.git"), filepath.Join(dir, "clone")
-	catalog := `{"metadata": {"environments": [{"name": "production", "branch": "main"}]},
+	catalog := `{"environments": [{"name": "production", "branch": "main"}],
 	  "services": [{"repository": "shop", "name": "api", "registry": "ghcr.io/acme/shop"}]}`
 	steps := []command.Command{
 		command.Args("git", "init", "-q", "--bare", "-b", "main", origin),
@@ -124,5 +124,33 @@ func TestPlan_RepositoryBlock(t *testing.T) {
 	}
 	if _, err := plan("services:\n  - { name: api, registry: docker.io/evil }\n"); err == nil || !strings.Contains(err.Error(), "registry is the platform's") {
 		t.Errorf("a repository chose its registry: %v", err)
+	}
+}
+
+// Run in the GitOps repository itself with no repository named, plan covers
+// the whole catalog, with no services.file; naming a repository narrows it.
+func TestPlan_WholeCatalog(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "services", "services.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	catalog := `{"services": [{"repository": "shop", "name": "api"}, {"repository": "shop", "name": "web"}, {"repository": "other", "name": "billing"}]}`
+	if err := os.WriteFile(path, []byte(catalog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	plan := func(extra ...string) (string, error) {
+		var out bytes.Buffer
+		err := run(append([]string{"plan", "--ci", "plain", "--build", "--branch", "main"}, extra...), &out)
+		return out.String(), err
+	}
+	out, err := plan()
+	if err != nil || !strings.Contains(out, `"api"`) || !strings.Contains(out, `"billing"`) {
+		t.Errorf("the whole catalog: %v\n%s", err, out)
+	}
+	out, err = plan("--set", "repository.name=other")
+	if err != nil || strings.Contains(out, `"api"`) || !strings.Contains(out, `"billing"`) {
+		t.Errorf("one repository: %v\n%s", err, out)
 	}
 }

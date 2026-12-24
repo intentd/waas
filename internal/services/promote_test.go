@@ -13,11 +13,10 @@ func promotePlan(t *testing.T, services, branch string) *Plan {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "services.yaml")
 	doc := `
-metadata:
-  environments:
-    - { name: dev, branch: dev, domain: d }
-    - { name: staging, branch: release, domain: s }
-    - { name: production, branch: main, domain: p }
+environments:
+  - { name: dev, branch: dev, domain: d }
+  - { name: staging, branch: release, domain: s }
+  - { name: production, branch: main, domain: p }
 services:
 ` + services
 	if err := os.WriteFile(path, []byte(doc), 0o644); err != nil {
@@ -80,8 +79,7 @@ func TestPlan_Promote(t *testing.T) {
 // What a file says wrong about build and promote fails when it's read.
 func TestParse_BuildAndPromoteProblems(t *testing.T) {
 	_, err := Parse("s.yaml", []byte(`
-metadata:
-  environments: [{ name: staging, branch: dev }, { name: production, branch: main }]
+environments: [{ name: staging, branch: dev }, { name: production, branch: main }]
 repositories:
   shop: { promote: true }
 services:
@@ -90,7 +88,7 @@ services:
   - { name: d, promote: "yes" }
   - { name: e, build: { dockerfile: 1 } }
   - { name: f, build: { secrets: [{ id: x }, { env: Y }, { id: z, env: Z, src: f }] } }
-  - { name: g, image: true, build: { secrets: [{ id: x, env: X }] } }
+  - { name: g, import: true, build: { secrets: [{ id: x, env: X }] } }
 `))
 	for _, want := range []string{
 		"services[0].promote.from: qa is not an environment",
@@ -100,7 +98,7 @@ services:
 		"services[4].build.secrets[0] is one of env (an environment variable) and src (a file)",
 		"services[4].build.secrets[1] needs its id",
 		"services[4].build.secrets[2] is one of env",
-		"services[5]: image: true delivers its Dockerfile's one FROM: build takes only dockerfile and args",
+		"services[5]: import: true delivers its Dockerfile's one FROM: build takes only dockerfile and args",
 		"repositories.shop.promote must be false, or an object",
 	} {
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -155,7 +153,7 @@ services:
 repositories:
   shop: { build: { paths: [libs] } }
 services:
-  - { repository: shop, name: keycloak, image: true, build: { dockerfile: keycloak/Dockerfile } }
+  - { repository: shop, name: keycloak, import: true, build: { dockerfile: keycloak/Dockerfile } }
   - { repository: shop, name: worker, write: false }
   - { repository: shop, name: web }
 `))
@@ -187,7 +185,7 @@ services:
   - { name: a, build: { paths: [] } }
   - { name: b, build: { paths: [/etc, ../x, a/../../y, "", "!", "a/[b"] } }
   - { name: c, build: { paths: [1] } }
-  - { name: d, image: true, build: { paths: [d] } }
+  - { name: d, import: true, build: { paths: [d] } }
   - { name: e, write: false, build: { paths: [e] } }
 `))
 	for _, want := range []string{
@@ -199,7 +197,7 @@ services:
 		`services[1].build.paths[4]: "!" must be a path inside the repository`,
 		`services[1].build.paths[5]: "a/[b" is not a valid glob`,
 		"services[2].build.paths[0] must be text",
-		"services[3]: image: true delivers its Dockerfile's one FROM: build takes only dockerfile and args",
+		"services[3]: import: true delivers its Dockerfile's one FROM: build takes only dockerfile and args",
 		"services[4]: write: false writes no image to compare its paths with: drop build.paths",
 	} {
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -210,8 +208,7 @@ services:
 
 func TestParse_PromoteMaxAge(t *testing.T) {
 	_, err := Parse("s.yaml", []byte(`
-metadata:
-  environments: [{ name: staging, branch: dev }, { name: production, branch: main }]
+environments: [{ name: staging, branch: dev }, { name: production, branch: main }]
 services:
   - { name: a, promote: { from: staging, max_age: 72h } }
   - { name: b, promote: { from: staging, max_age: 30m } }
@@ -221,8 +218,7 @@ services:
 	}
 
 	_, err = Parse("s.yaml", []byte(`
-metadata:
-  environments: [{ name: staging, branch: dev }, { name: production, branch: main }]
+environments: [{ name: staging, branch: dev }, { name: production, branch: main }]
 services:
   - { name: a, promote: { from: staging, max_age: invalid } }
 `))
