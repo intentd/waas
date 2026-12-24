@@ -6,6 +6,8 @@ Notable changes to waas. It is before 1.0, so a minor version may change fields 
 
 ### Added
 
+- **`include` for `environments`, `repositories`, `services` and `policy`**: each can be kept in one file or a list of files, from the directory of the file that includes it, instead of inline. Lists join in order and maps merge, a key in two files is refused, and a section is one or the other ([include](docs/reference/services-file.md#include)).
+- A service listed twice for a repository is refused, whichever files say it.
 - **A repository's block.** A service repository describes how its own services are built and tested in a `services.yaml` of its own, with only a `services` block (`project`, `build`, `tests`, `needs`, …). The platform's catalog registers which services it may deliver and says where each goes; a repository setting what is the platform's, or a service the platform hasn't registered, is refused ([a repository's block](docs/reference/services-file.md#a-repositorys-block)). `services.local` names another file.
 - **`defaults` in a repository's block**: what every service of a monorepo has in common (`project`, `build`, `tests`), with `build.paths` adding up from the defaults to each service's own.
 - **`waas plan` from the GitOps repository plans the whole catalog** when no repository is named, so a platform can plan locally with no `services.file`.

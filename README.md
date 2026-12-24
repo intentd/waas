@@ -104,7 +104,7 @@ For many repositories, keep your own copy of the workflow in the GitOps reposito
 
 waas can build and test every service in a repository when a pull request is opened. It plans against the pull request's target branch and runs the same tests, build and image scan as a delivery, but publishes nothing.
 
-### GitHub Actions
+### 1. GitHub Actions
 
 ```yaml
 on: pull_request
@@ -124,9 +124,9 @@ jobs:
 
 The token needs read access to the GitOps repository. The job needs no credentials that can publish: a pull request's build runs code from the pull request.
 
-### Other CI systems
+### 2. Anywhere else
 
-waas is not tied to GitHub Actions. You can run the same commands in any CI system or locally:
+You can run the same commands in any CI system or locally:
 
 ```console
 waas plan --build --branch main -o plan.json

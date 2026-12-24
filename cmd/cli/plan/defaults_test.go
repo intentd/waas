@@ -154,3 +154,27 @@ func TestPlan_WholeCatalog(t *testing.T) {
 		t.Errorf("one repository: %v\n%s", err, out)
 	}
 }
+
+// A catalog whose services are in files of their own plans as it would inline.
+func TestPlan_CatalogWithIncludes(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"services/services.yaml":     "environments: { include: environments.yaml }\nservices: { include: shop.yaml }\n",
+		"services/environments.yaml": "environments:\n  - { name: production, branch: main }\n",
+		"services/shop.yaml":         "services:\n  - { repository: shop, name: api }\n  - { repository: shop, name: web }\n",
+	} {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(dir)
+	var out bytes.Buffer
+	if err := run([]string{"plan", "--ci", "plain", "--build", "--branch", "main"}, &out); err != nil ||
+		!strings.Contains(out.String(), `"api"`) || !strings.Contains(out.String(), `"web"`) {
+		t.Errorf("%v\n%s", err, out.String())
+	}
+}

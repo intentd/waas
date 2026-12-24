@@ -97,7 +97,9 @@ func Parse(path string, raw []byte) (*File, error) {
 	if err != nil {
 		return nil, &Invalid{Path: path, Problems: []string{err.Error()}}
 	}
-	if problems := checkSchema(raw); len(problems) > 0 {
+	problems := checkSchema(raw)
+	problems = append(problems, expandIncludes(path, doc)...)
+	if len(problems) > 0 {
 		return nil, &Invalid{Path: path, Problems: problems}
 	}
 
@@ -123,6 +125,7 @@ func Parse(path string, raw []byte) (*File, error) {
 	}
 	f.Policy = parsePolicy(root, f)
 	checkPromotions(f, root)
+	checkDuplicates(f, root)
 	checkNeeds(f, root)
 	checkImports(f, root)
 	checkWrites(f, root)

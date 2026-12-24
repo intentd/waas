@@ -84,6 +84,32 @@ A service is the platform's entry with the repository's laid over it: the platfo
 
 Each of the three layers sets the same things, and the one closest to the service wins: an environment, then a repository, then the service.
 
+## Include
+
+`environments`, `repositories`, `services` and `policy` can each be long, so each can be kept in a file of its own, written inline or as an `include`:
+
+```yaml
+# services/services.yaml
+name: Acme
+environments: { include: environments.yaml }
+repositories: { include: repositories.yaml }
+services:
+  include: [shop/services.yaml, billing/services.yaml]
+policy: { include: policy.yaml }
+```
+
+```yaml
+# services/shop/services.yaml
+services:
+  - { repository: shop, name: api }
+  - { repository: shop, name: web, needs: [api] }
+```
+
+- **The path** is from the directory of the file that says it, and stays inside it: no absolute path, no `..`.
+- **The included file** has only that section, as the file would, and is YAML or JSON by its extension. A mistake in it is reported with its line in that file.
+- **A list of files** is joined in the order given, so each team can keep its own. Lists (`environments`, `services`) go end to end, and for environments that order is the promotion path. Maps (`repositories`, and the rules of `policy`) are merged, and a key in two files is an error naming both. A file listed twice is refused, and so is a service listed twice for a repository, whichever files say it.
+- **One or the other:** a section is inline or an include, never both, and an included file doesn't include another.
+
 ## Environments
 
 ```yaml

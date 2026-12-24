@@ -10,12 +10,12 @@ import (
 // that a misspelt or removed field is refused rather than ignored. A team's
 // own fields go under extra, which waas carries and never reads.
 type fileSchema struct {
-	Name         string                      `yaml:"name"`
-	Description  string                      `yaml:"description"`
-	Repositories map[string]repositorySchema `yaml:"repositories"`
-	Environments []environmentSchema         `yaml:"environments"`
-	Services     []entrySchema               `yaml:"services"`
-	Policy       *policySchema               `yaml:"policy"`
+	Name         string                                  `yaml:"name"`
+	Description  string                                  `yaml:"description"`
+	Repositories includable[map[string]repositorySchema] `yaml:"repositories"`
+	Environments includable[[]environmentSchema]         `yaml:"environments"`
+	Services     includable[[]entrySchema]               `yaml:"services"`
+	Policy       includable[policySchema]                `yaml:"policy"`
 }
 
 // blockSchema is a repository's own services file: how its services are made.
