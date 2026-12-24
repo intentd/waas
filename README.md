@@ -25,10 +25,9 @@ You need a container registry to push images to, and a Git repository where waas
 **1. Describe your services** in the GitOps repository, at `services/services.yaml`:
 
 ```yaml
-metadata:
-  environments:
-    - { name: staging, branch: dev, domain: shop-staging, deliver_on: push }
-    - { name: production, branch: main, domain: shop }
+environments:
+  - { name: staging, branch: dev, domain: shop-staging, deliver_on: push }
+  - { name: production, branch: main, domain: shop }
 
 repositories:
   shop-api: { project: { type: dotnet, version: "9.0.x" } }
@@ -67,7 +66,7 @@ Push to `dev`, and `api` is built and its tag written to `api-shop-staging`. Mer
 Using GitLab or something else? See [other CIs](#other-cis).
 
 > [!TIP]
-> - If another system manages a service's tag, set write: false. waas will stop after publishing the image.
+> - If another system manages a service's tag, set `write: false`. waas will stop after publishing the image.
 > - When no service writes, `plan` needs no `GIT_TOKEN` or `ARTIFACT_REGISTRY`, so waas also works as one uniform build, test and publish step.
 > - If a GitOps controller such as Argo CD or Flux watches that repository, it syncs the change to your cluster.
 
@@ -87,6 +86,8 @@ Each command hands the next a file, so each can run in its own job. Your CI only
 
 ## Configuration
 
+waas is three layers laid on one another, guided by a policy: an **environment** says where things deliver, a **repository** what its services share, and a **service** its own. Each layer sets the same things (`values`, `registry`, `pull_request`, ...) and the one closest to the service wins.
+
 The platform holds how waas runs and where everything goes, in the GitOps repository. A service repository holds only how its own services are made:
 
 | File | Where | Says | Reference |
@@ -98,6 +99,22 @@ The platform holds how waas runs and where everything goes, in the GitOps reposi
 A repository has no `waas.yaml`, and it can't say where it delivers: that is on its entry in the catalog, which the platform reviews. To add a service, the platform registers it; the repository describes it. To change how every service delivers, change it once.
 
 For many repositories, keep your own copy of the workflow in the GitOps repository and have each service repository call it. [`examples/acme`](examples/acme/) is a complete setup.
+
+### Check a pull request in GitHub
+
+```yaml
+on: pull_request
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    steps:
+      - uses: intentd/waas/templates/github/build@v0
+        with: { set: "gitops.repo=acme/gitops" }
+        env: { GIT_TOKEN: "${{ secrets.GIT_TOKEN }}" }   # read access to the GitOps repository
+```
+
+It plans against the pull request's target branch and builds every service of the repository side by side, publishing nothing. Give it no secret that can publish.
 
 ### Delivery order
 

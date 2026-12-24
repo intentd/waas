@@ -134,8 +134,8 @@ func TestDeliver_FromPlan(t *testing.T) {
 // verify.
 func TestRequest_Import(t *testing.T) {
 	file := writePlan(t, `{"deliver": true, "name": "staging", "branch": "dev", "domain": "s", "services": [
-	  {"name": "keycloak", "image": true, "build": {"dockerfile": "keycloak/Dockerfile"}, "delivery_name": "keycloak-s",
-	   "verify": {"keyless": {"identity": "^https://github.com/keycloak/", "issuer": "https://issuer"}}}]}`)
+	  {"name": "keycloak", "build": {"dockerfile": "keycloak/Dockerfile"}, "delivery_name": "keycloak-s",
+	   "import": {"verify": {"keyless": {"identity": "^https://github.com/keycloak/", "issuer": "https://issuer"}}}}]}`)
 	dir := filepath.Dir(file)
 	if err := os.MkdirAll(filepath.Join(dir, "keycloak"), 0o755); err != nil {
 		t.Fatal(err)

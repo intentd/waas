@@ -21,7 +21,7 @@ The smallest setup: a service repository calls waas's workflow, and one services
 
 - [`dependabot.yml`](images/.github/dependabot.yml) opens a pull request into `intake` for each new release. A merge into `intake` delivers nothing: no environment takes that branch. It's where versions are checked and accepted, with the team's own CI on those pull requests if it likes.
 - A pull request from `intake` into `dev` delivers to staging, and from `dev` into `main` to production ([`deliver.yml`](images/.github/workflows/deliver.yml)). The images are scanned, copied into the registry, signed, and their tags written.
-- [`gitops/services.yaml`](images/gitops/services.yaml) is the GitOps catalog's part for them: `image: true` on each, and, on Keycloak, `verify`: how the vendor's own signature is checked before the image is imported, for a vendor that signs. Production promotes the copy staging runs when the tag is the same.
+- [`gitops/services.yaml`](images/gitops/services.yaml) is the GitOps catalog's part for them: `import` on each, and, on Keycloak, `import.verify`: how the vendor's own signature is checked before the image is imported, for a vendor that signs. Production promotes the copy staging runs when the tag is the same.
 
 ## acme
 

@@ -11,13 +11,11 @@ import (
 // one file, the legacy repository its own key and a repository with a tag,
 // and its "pinned" service a digest beside the tag.
 const withValues = `{
-  "metadata": {
-    "environments": [
+  "environments": [
       {"name": "staging", "branch": "dev", "domain": "shop-stg",
        "values": {"path": "clusters/{environment}/apps.yaml", "image": {"ref": "image"}}},
       {"name": "production", "branch": "main", "domain": "shop"}
-    ]
-  },
+    ],
   "repositories": {
     "legacy": {"project": "dotnet",
                "values": {"key": "apps.{name}", "image": {"repository": "image.repository", "tag": "image.tag"}}}
@@ -110,7 +108,7 @@ func TestTargetFor_NameNotAKeySegment(t *testing.T) {
 
 func TestParse_ValuesProblems(t *testing.T) {
 	doc := func(values string) string {
-		return `{"metadata": {"environments": [{"name": "staging", "values": ` + values + `}]}, "services": []}`
+		return `{"environments": [{"name": "staging", "values": ` + values + `}], "services": []}`
 	}
 	for name, tc := range map[string]struct{ doc, want string }{
 		"not an object":       {doc(`"x"`), "expected an object, got text"},

@@ -24,8 +24,7 @@ func writeFiles(t *testing.T, files map[string]string) string {
 }
 
 const platform = `
-metadata:
-  environments: [ { name: production, branch: main } ]
+environments: [ { name: production, branch: main } ]
 repositories:
   shop: { project: { type: dotnet } }
 services:
@@ -78,7 +77,7 @@ func TestBlock_Refuses(t *testing.T) {
 		"where it goes":       {"services:\n  - { name: api, environments: [production] }\n", "environments is the platform's"},
 		"not registered":      {"services:\n  - { name: ledger }\n", `"ledger" isn't registered for shop`},
 		"another repository":  {"services:\n  - { name: billing }\n", `"billing" isn't registered for shop`},
-		"the platform's keys": {"metadata: {}\nservices:\n  - { name: api }\n", "metadata is the platform's"},
+		"the platform's keys": {"environments: []\nservices:\n  - { name: api }\n", "environments is the platform's"},
 		"a policy":            {"policy: {}\nservices:\n  - { name: api }\n", "policy is the platform's"},
 		"a cycle":             {"services:\n  - { name: api, needs: [web] }\n  - { name: web, needs: [api] }\n", "cycle"},
 	} {

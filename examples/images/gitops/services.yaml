@@ -1,39 +1,38 @@
 # In the GitOps repository: the catalog's entries for the images repository.
 # intake → dev → main: dev delivers to staging, main to production, each on
 # a merged pull request (deliver_on: merged, the default).
-metadata:
-  environments:
-    - { name: staging, branch: dev, domain: acme-dev }
-    - { name: production, branch: main, domain: acme-prod }
+environments:
+  - { name: staging, branch: dev, domain: acme-dev }
+  - { name: production, branch: main, domain: acme-prod }
 
 services:
-  # image: true delivers the image the Dockerfile's FROM names: its tag is
+  # import: true delivers the image the Dockerfile's FROM names: its tag is
   # the one written. Production promotes staging's copy of the same tag.
   - repository: platform-images
     name: keycloak
-    image: true
     build: { dockerfile: keycloak/Dockerfile }
     # Checks the vendor's signature before importing, where the vendor signs:
     # the identity and issuer are the vendor's. Without verify, the image is
     # taken as checked already.
-    verify:
-      keyless:
-        identity: "^https://github.com/keycloak/"
-        issuer: https://token.actions.githubusercontent.com
+    import:
+      verify:
+        keyless:
+          identity: "^https://github.com/keycloak/"
+          issuer: https://token.actions.githubusercontent.com
   - repository: platform-images
     name: otel-collector
-    image: true
+    import: true
     build: { dockerfile: otel-collector/Dockerfile }
   # write: false imports, checks and signs the image, and writes it nowhere:
   # what runs is pinned elsewhere, such as the Terraform that installs it.
   # Never promoted; each environment imports its own once per version.
   - repository: platform-images
     name: kyverno
-    image: true
     write: false
     build: { dockerfile: kyverno/Dockerfile }
     # Kyverno's release signs the image keyless, from its release workflow.
-    verify:
-      keyless:
-        identity: "^https://github.com/kyverno/kyverno/"
-        issuer: https://token.actions.githubusercontent.com
+    import:
+      verify:
+        keyless:
+          identity: "^https://github.com/kyverno/kyverno/"
+          issuer: https://token.actions.githubusercontent.com

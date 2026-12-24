@@ -105,9 +105,9 @@ func Parse(path string, raw []byte) (*File, error) {
 	inv := &Invalid{Path: path}
 	root := object{m: doc, add: inv.add}
 
-	if md, ok := root.Object("metadata", "an object"); ok {
-		parseMetadata(f, md)
-	}
+	f.Name, f.Description = root.Text("name"), root.Text("description")
+	f.Environments = parseEnvironments(root)
+	f.DefaultEnvironments = defaultEnvironments(f.Environments)
 	envs := f.EnvironmentNames()
 	if len(f.Environments) == 0 {
 		envs = DefaultEnvironments
@@ -197,7 +197,7 @@ func checkEntry(o object) {
 		o.add("%s is missing its name", o.At)
 	}
 	o.Texts("environments", "a list")
-	o.Bool("image")
+	checkImport(o)
 	o.Bool("write")
 	checkRegistry(o)
 	parsePullRequest(o, "pull_request")
@@ -220,7 +220,7 @@ func parseRepositories(root object) map[string]Entry {
 		if !ok {
 			continue
 		}
-		d.Bool("image")
+		checkImport(d)
 		d.Bool("write")
 		checkRegistry(d)
 		parsePullRequest(d, "pull_request")
@@ -250,29 +250,18 @@ func checkPromotions(f *File, root object) {
 	}
 }
 
-// parseMetadata reads "metadata" into f: environments, the default
-// environments and which pushes deliver.
-func parseMetadata(f *File, md object) {
-	f.Environments = parseEnvironments(md)
-	f.DefaultEnvironments = defaultEnvironments(md, f.Environments)
-	if on := parseDeliverOn(md, "deliver_on"); on != nil {
-		f.DeliverOn = on
-	}
-}
-
-// defaultEnvironments is metadata.default_environments when it is set,
-// else every declared environment, else DefaultEnvironments.
-func defaultEnvironments(md object, declared Environments) []string {
-	if md.Has("default_environments") {
-		return md.Texts("default_environments", "a list")
-	}
+// defaultEnvironments are where an entry without environments delivers: every
+// environment declared that doesn't say default: false, else DefaultEnvironments
+// when none is declared.
+func defaultEnvironments(declared Environments) []string {
 	if len(declared) == 0 {
 		return DefaultEnvironments
 	}
-	// An entry without environments delivers to every one declared.
 	out := make([]string, 0, len(declared))
 	for _, e := range declared {
-		out = append(out, e.Name)
+		if e.Default {
+			out = append(out, e.Name)
+		}
 	}
 	return out
 }

@@ -3,20 +3,23 @@
 // repository's defaults under its entries.
 //
 //	{
-//	  "metadata": { "default_environments": ["staging", "production"] },
+//	  "name": "Acme platform",
+//	  "environments": [ { "name": "staging", "branch": "dev" }, { "name": "production", "branch": "main" } ],
 //	  "repositories": { "shop": { "project": { "type": "nx", "version": "22" } } },
 //	  "services": [ { "repository": "shop", "name": "web", "environments": ["staging"] } ]
 //	}
 //
 // The file is read strictly: a field it doesn't declare is refused. A
-// team's own fields go under "extra", on an entry, a repository or the
-// metadata; an entry's is carried into the plan as written, over its
-// repository's key by key, and waas never reads it.
+// team's own fields go under "extra", on an entry or a repository; an entry's
+// is carried into the plan as written, over its repository's key by key, and
+// waas never reads it.
 //
 // The same file in YAML (.yaml or .yml):
 //
-//	metadata:
-//	  default_environments: [staging, production]
+//	name: Acme platform
+//	environments:
+//	  - { name: staging, branch: dev }
+//	  - { name: production, branch: main }
 //	repositories:
 //	  shop: { project: { type: nx, version: "22" } }
 //	services:
@@ -32,26 +35,29 @@ import (
 )
 
 // DefaultEnvironments are the environments an entry delivers to when neither
-// it nor the file's metadata.default_environments says.
+// it nor the file says: an environment with default: false is left out.
 var DefaultEnvironments = []string{"staging", "production"}
 
 // File is a services file.
 type File struct {
 	Path string
+	// Name and Description say what the file is, for the people who read it
+	// and for summaries; both optional.
+	Name, Description string
 	// Services are the entries, in file order.
 	Services Entries
 	// effectiveServices are services with repository defaults applied.
 	effectiveServices Entries
 	// Repositories are each repository's defaults, fields as an entry has.
 	Repositories map[string]Entry
-	// DefaultEnvironments is metadata.default_environments, or
-	// DefaultEnvironments when the file has none.
+	// DefaultEnvironments are the environments declared without default:
+	// false, or DefaultEnvironments when the file declares none.
 	DefaultEnvironments []string
-	// Environments are metadata.environments: where the file's repositories
+	// Environments are the file's environments: where the file's repositories
 	// deliver, and from which branch. Empty: the caller's defaults apply.
 	Environments Environments
-	// DeliverOn is metadata.deliver_on, which pushes deliver to an
-	// environment that doesn't say: DefaultDeliverOn when unset.
+	// DeliverOn is which pushes deliver to an environment that doesn't say:
+	// DefaultDeliverOn.
 	DeliverOn *DeliverOn
 	// Policy is the platform's rules, "policy"; nil when the file has none.
 	Policy *policy.Policy

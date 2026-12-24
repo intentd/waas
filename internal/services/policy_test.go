@@ -10,11 +10,10 @@ import (
 )
 
 const withPolicy = `
-metadata:
-  environments:
-    - name: staging
-      branch: dev
-      domain: shop-staging
+environments:
+  - name: staging
+    branch: dev
+    domain: shop-staging
 policy:
   on_violation: warn
   base_images:
@@ -70,10 +69,9 @@ func TestParse_Policy(t *testing.T) {
 // exceptions without what they need.
 func TestParse_PolicyProblems(t *testing.T) {
 	_, err := Parse("s.yaml", []byte(`
-metadata:
-  environments:
-    - name: staging
-      branch: dev
+environments:
+  - name: staging
+    branch: dev
 repositories:
   shop: {}
 policy:
@@ -485,10 +483,9 @@ func TestParse_Exceptions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			raw := `
-metadata:
-  environments:
-    - name: staging
-      branch: dev
+environments:
+  - name: staging
+    branch: dev
 repositories:
   shop: {}
 policy:
@@ -571,12 +568,11 @@ func TestParse_DuplicateExceptions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			raw := `
-metadata:
-  environments:
-    - name: staging
-      branch: dev
-    - name: production
-      branch: main
+environments:
+  - name: staging
+    branch: dev
+  - name: production
+    branch: main
 repositories:
   shop: {}
   billing: {}

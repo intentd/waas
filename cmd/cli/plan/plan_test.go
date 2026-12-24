@@ -57,7 +57,7 @@ func TestPlan_Online(t *testing.T) {
 		}
 	}
 	file := filepath.Join(dir, "s.json")
-	doc := `{"metadata": {"environments": [{"name": "staging", "branch": "dev", "domain": "s"}]}, "services": [{"name": "a"}, {"name": "b"}]}`
+	doc := `{"environments": [{"name": "staging", "branch": "dev", "domain": "s"}], "services": [{"name": "a"}, {"name": "b"}]}`
 	if err := os.WriteFile(file, []byte(doc), 0o644); err != nil {
 		t.Fatal(err)
 	}

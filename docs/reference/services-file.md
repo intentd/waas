@@ -1,13 +1,15 @@
 # The services file
 
-A services file lists what repositories deliver. The platform's is in the GitOps repository: a file named as a repository, or a catalog many repositories share. It holds `metadata`, `repositories`, `policy`, and the services each repository may deliver, with where each goes and how it is written. A repository says only how its own services are made, in a services file of its own with just a `services` block ([A repository's block](#a-repositorys-block)). A services file is YAML or JSON, by its extension. Where a path is asked for, the extension may be left off: `services` reads whichever of `services.yaml`, `services.yml` and `services.json` exists, and it is an error for more than one to.
+A services file is the journey of a service, bounded by a policy: who it is, where it goes, where it lives, what it is, and the rules that guide its delivery. The platform's is in the GitOps repository: a file named as a repository, or a catalog many repositories share. 
+
+A repository says only how its own services are made, in a services file of its own with just a `services` block ([A repository's block](#a-repositorys-block)). A services file is YAML or JSON, by its extension. Where a path is asked for, the extension may be left off: `services` reads whichever of `services.yaml`, `services.yml` and `services.json` exists, and it is an error for more than one to.
 
 ```yaml
-metadata:
-  deliver_on: merged
-  environments:
-    - { name: staging, branch: dev, domain: shop-staging, deliver_on: push }
-    - { name: production, branch: main, domain: shop }
+name: Shop platform                       # optional, for summaries
+
+environments:                             # in promotion order
+  - { name: staging, branch: dev, domain: shop-staging, deliver_on: push }
+  - { name: production, branch: main, domain: shop }
 
 repositories:
   shop-web: { project: { type: nx, version: "22" } }
@@ -30,11 +32,11 @@ services:
 
 The GitOps repository's file may also hold a `policy`: the platform's rules for what may be delivered ([Policy](#policy)).
 
-A field this page doesn't list is refused, so a misspelt one never goes unnoticed. A team's own fields go under `extra`, on an entry, a repository or the metadata ([Your own fields](#your-own-fields)).
+A field this page doesn't list is refused, so a misspelt one never goes unnoticed. A team's own fields go under `extra`, on an entry or a repository ([Your own fields](#your-own-fields)).
 
 ## A repository's block
 
-A repository doesn't keep a `waas.yaml`, and its services file has only a `services` block, at its root (`services.yaml`; `services.local` names another). It says how each of its services is made, next to the code, so a new build path or test is one pull request:
+A service's repository doesn't keep a `waas.yaml`, and its services file has only a `services` block, at its root (`services.yaml`; `services.local` names another). It says how each of its services is made, next to the code, so a new build path or test is one pull request:
 
 ```yaml
 # shop's services.yaml
@@ -66,19 +68,21 @@ services:
   - { name: admin, build: { paths: [apps/admin] } }
 ```
 
-A service is the platform's entry with the repository's laid over it: the platform's `repositories` defaults, then the entry, then the block's `defaults`, then the service's own. What a repository may set is how an image is made: `name`, `project`, `build`, `tests`, `image`, `verify`, `needs`, `description`, `notes`, `maintainer`, `requires` and `extra`. What the platform sets stays its own, and the repository setting it is an error that says where it belongs: `repository`, `environments`, `values`, `registry`, `pull_request`, `promote` and `write`, and the `metadata`, `repositories` and `policy` blocks. A service the platform hasn't registered for the repository is refused, so one repository can't write another's tag. The block is optional: without it the platform's entries deliver as they are. `waas validate` checks it on its own, without the platform's file.
+A service is the platform's entry with the repository's laid over it: the platform's `repositories` defaults, then the entry, then the block's `defaults`, then the service's own. What a repository may set is how an image is made: `name`, `project`, `build`, `tests`, `import`, `needs`, `description`, `notes`, `maintainer`, `requires` and `extra`. What the platform sets stays its own, and the repository setting it is an error that says where it belongs: `repository`, `environments`, `values`, `registry`, `pull_request`, `promote` and `write`, and the `environments`, `repositories` and `policy` blocks. A service the platform hasn't registered for the repository is refused, so one repository can't write another's tag. The block is optional: without it the platform's entries deliver as they are. `waas validate` checks it on its own, without the platform's file.
 
 `plan` reads the block of the repository it runs in, and `plan --build` the pull request's. It is read only when the platform's file is in the GitOps repository.
 
-## `metadata`
+## The file
 
-| Field | Default | What it is |
+| Part | Is | Says |
 |---|---|---|
-| `environments` | staging on `dev`, production on `main` | where services deliver, in promotion order ([Environments](#environments)) |
-| `default_environments` | every environment | where an entry without `environments` delivers |
-| `deliver_on` | `merged` | which pushes deliver, for every environment that doesn't say ([Which pushes deliver](#which-pushes-deliver)) |
-| `description`, `notes`, `maintainer`, `requires` | | for the people who read the file; waas doesn't act on them |
-| `extra` | | your own fields ([Your own fields](#your-own-fields)) |
+| `name`, `description` | identity | what the file is, for summaries and the people who read it; both optional |
+| `environments` | where they go | the environments, in promotion order ([Environments](#environments)) |
+| `repositories` | where they live | a repository's defaults, laid under its services ([`repositories`](#repositories)) |
+| `services` | what they are | how each is built, tested and written ([`services`](#services)) |
+| `policy` | the rules that guide delivery | what may and may not be delivered ([Policy](#policy)), in the GitOps repository's file only |
+
+Each of the three layers sets the same things, and the one closest to the service wins: an environment, then a repository, then the service.
 
 ## Environments
 
@@ -93,7 +97,8 @@ environments:
 | `name` | the environment, such as `staging` |
 | `branch` | the branch that delivers to it; a push to any other branch delivers nothing |
 | `domain` | completes each service's values key, `<name>-<domain>` (the name alone when empty) |
-| `deliver_on` | which pushes to `branch` deliver; this environment's own wins over `metadata.deliver_on` |
+| `deliver_on` | which pushes to `branch` deliver: `merged` (the default), `push`, or an object ([Which pushes deliver](#which-pushes-deliver)) |
+| `default` | `false`: a service delivers here only when it names this environment in its `environments`; `true` otherwise |
 | `values` | where images are written in this environment ([Where the image is written](#where-the-image-is-written)) |
 | `registry` | where this environment's images are pushed, over `waas.yaml`'s ([Registry](#registry)) |
 | `pull_request` | write this environment's images through pull requests ([Writing through a pull request](#writing-through-a-pull-request)) |
@@ -131,7 +136,7 @@ One entry per service:
 |---|---|---|
 | `name` | required | what the service delivers as: its image is `<registry>/<name>-<domain>`, and its values key `<name>-<domain>` |
 | `repository` | | the repository it's built from |
-| `environments` | `metadata.default_environments` | where it delivers |
+| `environments` | every environment without `default: false` | where it delivers |
 | `project` | none | how the code is built ([Projects](#projects)) |
 | `build.dockerfile` | `Dockerfile` | the Dockerfile |
 | `build.target` | the last stage | the Dockerfile stage |
@@ -139,8 +144,7 @@ One entry per service:
 | `build.args` | | build arguments, `KEY: value`; a service's merge over its repository's by key. The same in every environment: an image is promoted as it is, so what differs per environment belongs in the values |
 | `build.secrets` | | build secrets, each `{ id, env }` (an environment variable) or `{ id, src }` (a file, from the repository's root), for the Dockerfile's `RUN --mount=type=secret,id=…`; never in the image's history. A service's replace its repository's |
 | `build.paths` | none: every run builds | the files its image is built from, from the repository's root, globs allowed and `!` excluding: it's built again only when one of them changed ([Building what changed](#building-what-changed)). A service's add to its repository's |
-| `image` | `false` | `true`: deliver the image its Dockerfile names, instead of building ([Importing an image](#importing-an-image)) |
-| `verify` | none | with `image`: how the image's own signature is checked before it's imported |
+| `import` | `false` | `true`: deliver the image its Dockerfile names, instead of building; `{ verify: … }` also checks the image's own signature first ([Importing an image](#importing-an-image)) |
 | `write` | `true` | `false`: push and sign the image only, and write it nowhere ([Writing nothing](#writing-nothing)) |
 | `needs` | none | services that must be delivered before this one is written ([Delivery dependencies](#delivery-dependencies)) |
 | `registry` | the repository's, else the environment's | where its image is pushed ([Registry](#registry)) |
@@ -166,7 +170,7 @@ services:
     extra: { tier: 1, oncall: "#shop-oncall" }
 ```
 
-An entry's `extra` is laid over its repository's key by key, like `project`, and is carried in the plan with the rest of the entry, numbers as written (web's is `{team: storefront, tier: 1, oncall: "#shop-oncall"}`). The metadata's is for the file's readers alone.
+An entry's `extra` is laid over its repository's key by key, like `project`, and is carried in the plan with the rest of the entry, numbers as written (web's is `{team: storefront, tier: 1, oncall: "#shop-oncall"}`).
 
 ## Projects
 
@@ -234,13 +238,12 @@ tests:
 Images are pushed to `waas.yaml`'s `registry` (`$ARTIFACT_REGISTRY`), unless a service should go elsewhere. That is the platform's to say, in its services file, set in layers as `values` is: the service's own, laid over its repository's, over its environment's, over `waas.yaml`'s.
 
 ```yaml
-metadata:
-  environments:
-    - { name: staging, branch: dev, registry: europe-docker.pkg.dev/acme/staging }
-    - { name: production, branch: main, registry: europe-docker.pkg.dev/acme/prod }
+environments:
+  - { name: staging, branch: dev, registry: europe-docker.pkg.dev/acme/staging }
+  - { name: production, branch: main, registry: europe-docker.pkg.dev/acme/prod }
 services:
   - { repository: shop, name: api }
-  - { repository: shop, name: vault, image: true, registry: europe-docker.pkg.dev/acme/vendors }
+  - { repository: shop, name: vault, import: true, registry: europe-docker.pkg.dev/acme/vendors }
 ```
 
 - **Promotion** copies an image from the registry its source environment pushed it to, to the registry of the environment it promotes to.
@@ -279,16 +282,15 @@ A layer that sets `image` replaces the one below it whole:
 Some writes should wait for a person even after every check passed: production, or Vault and Keycloak, whatever their environment. `pull_request` writes the image the same way, to the same field, but in a pull request (in GitLab, a merge request) into the GitOps branch instead of a push to it.
 
 ```yaml
-metadata:
-  environments:
-    - { name: staging, branch: dev }
-    - { name: production, branch: main, pull_request: {} }
+environments:
+  - { name: staging, branch: dev }
+  - { name: production, branch: main, pull_request: {} }
 
 services:
   - { name: api }                    # production: a pull request
   - { name: worker, pull_request: false }   # production: pushed
   - name: vault
-    image: true
+    import: true
     pull_request:
       title: "{environment}: Vault {image_tag}"
       description: "Read the upgrade notes before merging."
@@ -317,7 +319,7 @@ When something else writes the tag, such as a Terraform stack that pins the vers
 
 ```yaml
 - { name: worker, write: false }                  # built from your code
-- { name: kyverno, image: true, write: false }    # an image imported
+- { name: kyverno, import: true, write: false }    # an image imported
 ```
 
 `write: false` is the same on a built service and an [imported](#importing-an-image) one.
@@ -366,7 +368,7 @@ A services file is refused when a service with `needs`:
 
 ## Importing an image
 
-A service that isn't built from your code, such as Keycloak or a vendor's agent, is delivered from the image it's given, through the same pipeline as a built one: policy, scan, signing and the SBOM, the GitOps write, the record and the notice. `image: true` says so, and its Dockerfile names the image:
+A service that isn't built from your code, such as Keycloak or a vendor's agent, is delivered from the image it's given, through the same pipeline as a built one: policy, scan, signing and the SBOM, the GitOps write, the record and the notice. `import: true` says so, and its Dockerfile names the image:
 
 ```dockerfile
 # keycloak/Dockerfile
@@ -375,14 +377,14 @@ FROM quay.io/keycloak/keycloak:${VERSION}
 ```
 
 ```yaml
-- { repository: platform-images, name: keycloak, image: true, build: { dockerfile: keycloak/Dockerfile } }
+- { repository: platform-images, name: keycloak, import: true, build: { dockerfile: keycloak/Dockerfile } }
 ```
 
 - **The Dockerfile is one `FROM`,** with only comments and `ARG`s before it, and no stage name. Anything more is a build, and the plan stops on it. That's a file Dependabot and Renovate keep current.
 - **Its tag is what the GitOps repository is given.** A digest, when the `FROM` pins one (`:26.1.2@sha256:…`), is what's delivered; else the tag's digest is looked up once, and everything after uses it.
 - **Delivering it:** its `post_build` tests run on the image, pulled by digest and tagged as the `FROM` names it, and the policy's `image_scan` scans it, both before anything is copied, so a failure copies nothing. Then it's copied to `<registry>/<name>-<domain>:<tag>`, signed with its SBOM attested, and written. The outcome is `imported`.
 - **Promotion compares tags:** when the environment before already runs the same tag, its copy is promoted; else the image is imported again.
-- **`verify`** checks the image's own signature first, with the verifiers signing uses: `verify: { key: <cosign key reference> }`, or `verify: { keyless: { identity: <regular expression>, issuer: <OIDC issuer> } }`. Without it, waas takes the image as checked already, by whoever chose it.
+- **`import: { verify: … }`** checks the image's own signature first, with the verifiers signing uses: `verify: { key: <cosign key reference> }`, or `verify: { keyless: { identity: <regular expression>, issuer: <OIDC issuer> } }`. With plain `import: true`, waas takes the image as checked already, by whoever chose it.
 - **Not with an import:** `project`, `build.target`, `build.context`, `build.secrets` and `build.paths`, and `pre_build` tests: nothing is built.
 
 [`examples/images`](../../examples/images/) is a repository of imported images.
@@ -442,7 +444,7 @@ promote: { from: staging, service: api-v2, max_age: 24h }
 # unset: the environment before this one, the same service
 ```
 
-`from` is an environment, not a domain: two environments can share a domain. It promotes the environments after it in `metadata.environments`' order; `from` itself, and those before it, build. `service` is for a source of another name, such as a renamed service. `max_age` limits the age of an image that may be promoted. It is a Go duration, such as `24h` or `72h`. The age is based on the creation time recorded in the OCI image config, not when the image was pushed to the registry. When an image exceeds the limit, or its creation time cannot be determined, waas builds it instead. An unset or zero `max_age` imposes no age limit.
+`from` is an environment, not a domain: two environments can share a domain. It promotes the environments after it in `environments`' order; `from` itself, and those before it, build. `service` is for a source of another name, such as a renamed service. `max_age` limits the age of an image that may be promoted. It is a Go duration, such as `24h` or `72h`. The age is based on the creation time recorded in the OCI image config, not when the image was pushed to the registry. When an image exceeds the limit, or its creation time cannot be determined, waas builds it instead. An unset or zero `max_age` imposes no age limit.
 
 A service with `write: false` is never promoted ([Writing nothing](#writing-nothing)). `waas.yaml`'s `deliver.promote: false` turns promotion off for every service.
 
@@ -452,7 +454,7 @@ How images are signed is how waas runs, so it's the GitOps repository's `waas.ya
 
 ## Policy
 
-`policy` is the platform's rules for what may be delivered: rules a service can't override, checked before anything is built. It sits at the top of the file, beside `metadata`, and only a services file in the GitOps repository may hold it (`--services-from gitops`): a repository's own file with a `policy` is an error, since a team would otherwise be checked against rules it can edit.
+`policy` is the platform's rules for what may be delivered: rules a service can't override, checked before anything is built. It sits at the end of the file, beside `services`, and only a services file in the GitOps repository may hold it (`--services-from gitops`): a repository's own file with a `policy` is an error, since a team would otherwise be checked against rules it can edit.
 
 ```yaml
 policy:
@@ -487,7 +489,7 @@ policy:
 
 Exceptions are matched by repository, service, environment and rule. A service with the same name in another repository, or in another environment, is not covered.
 
-> [!TIP]
+> [!IMPORTANT]
 > Exceptions are deliberately narrow: each entry applies to exactly one repository, one service, one environment and one rule.
 
 **`base_images`** is the images a service's Dockerfile may build from. `allow` lists the only ones it may, or `block` the ones it may not; set one, not both. Both name images the same way:

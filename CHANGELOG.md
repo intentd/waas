@@ -23,6 +23,8 @@ Notable changes to waas. It is before 1.0, so a minor version may change fields 
 ### Changed
 
 - **Breaking: a repository's `waas.yaml` isn't read.** How waas runs is the platform's, in the GitOps repository's `waas.yaml`; a repository has only its services block. What a repository's file said goes in `--set` or `$WAAS_SET` (`gitops.repo`, `repository.*`, `notify.*`), or `-f`. waas.yaml's own working directory is no longer looked in.
+- **Breaking: `metadata` is gone.** `environments` is a top-level key of the services file. `default_environments` is `default: false` on the environments a service delivers to only when it names them, the file-wide `deliver_on` is each environment's own (default `merged`), and `description`, `notes`, `maintainer`, `requires` and `extra` on the file are `name` and `description`.
+- **Breaking: `image: true` is `import: true`,** and `verify` goes inside it: `import: { verify: { key: … } }`.
 - **Breaking: `delivery_window` is `delivery_windows`,** with its windows under `windows`: `{ schedule, duration, timezone, message }` each.
 - **Breaking: `services` has defaults.** `services.from` is `gitops` (was `repository`), `services.dir` is `services` (was the root) and `services.catalog` is `services` (was none). `services.file` is the repository's name, as before.
 - **Breaking: policy exceptions are scoped to one repository, service, environment and rule.** Each `exceptions` entry needs `repository`, `service`, `environment`, `rule`, `reason` and `until`, and excuses exactly that: a service of the same name in another repository or environment isn't covered. A duplicate entry is refused ([policy](docs/reference/services-file.md#policy)).

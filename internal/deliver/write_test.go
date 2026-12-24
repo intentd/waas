@@ -106,8 +106,7 @@ func TestPlanOnline_NoWrite(t *testing.T) {
 	f.images[reg+"/ui-production:"+tag] = digest // ui was delivered already
 	file := filepath.Join(t.TempDir(), "services.yaml")
 	doc := `
-metadata:
-  environments: [{ name: staging, branch: dev, domain: staging }, { name: production, branch: main, domain: production }]
+environments: [{ name: staging, branch: dev, domain: staging }, { name: production, branch: main, domain: production }]
 services:
   - { name: ui, write: false }
   - { name: worker, write: false }

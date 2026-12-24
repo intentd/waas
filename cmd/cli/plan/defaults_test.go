@@ -91,7 +91,7 @@ func TestPlan_RepositoryBlock(t *testing.T) {
 	t.Setenv("GIT_TOKEN", "t")
 	dir := t.TempDir()
 	origin, clone := filepath.Join(dir, "origin.git"), filepath.Join(dir, "clone")
-	catalog := `{"metadata": {"environments": [{"name": "production", "branch": "main"}]},
+	catalog := `{"environments": [{"name": "production", "branch": "main"}],
 	  "services": [{"repository": "shop", "name": "api", "registry": "ghcr.io/acme/shop"}]}`
 	steps := []command.Command{
 		command.Args("git", "init", "-q", "--bare", "-b", "main", origin),

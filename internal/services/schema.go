@@ -10,7 +10,8 @@ import (
 // that a misspelt or removed field is refused rather than ignored. A team's
 // own fields go under extra, which waas carries and never reads.
 type fileSchema struct {
-	Metadata     *metadataSchema             `yaml:"metadata"`
+	Name         string                      `yaml:"name"`
+	Description  string                      `yaml:"description"`
 	Repositories map[string]repositorySchema `yaml:"repositories"`
 	Environments []environmentSchema         `yaml:"environments"`
 	Services     []entrySchema               `yaml:"services"`
@@ -107,13 +108,6 @@ type deliveryWindowEntrySchema struct {
 	} `yaml:"dates"`
 }
 
-type metadataSchema struct {
-	Environments        []environmentSchema `yaml:"environments"`
-	DefaultEnvironments []string            `yaml:"default_environments"`
-	DeliverOn           *deliverOnSchema    `yaml:"deliver_on"`
-	readerFields        `yaml:",inline"`
-}
-
 type environmentSchema struct {
 	Name        string             `yaml:"name"`
 	Branch      string             `yaml:"branch"`
@@ -122,6 +116,7 @@ type environmentSchema struct {
 	Values      *valuesSchema      `yaml:"values"`
 	PullRequest *pullRequestSchema `yaml:"pull_request"`
 	Registry    string             `yaml:"registry"`
+	Default     *bool              `yaml:"default"`
 }
 
 // readerFields are for the people who read the file, and extra for a
@@ -139,8 +134,7 @@ type serviceFields struct {
 	Environments []string           `yaml:"environments"`
 	Project      *projectSchema     `yaml:"project"`
 	Build        *buildSchema       `yaml:"build"`
-	Image        bool               `yaml:"image"`
-	Verify       *verifySchema      `yaml:"verify"`
+	Import       any                `yaml:"import"`
 	Write        *bool              `yaml:"write"`
 	Registry     string             `yaml:"registry"`
 	PullRequest  *pullRequestSchema `yaml:"pull_request"`
@@ -149,16 +143,6 @@ type serviceFields struct {
 	Tests        []testSchema       `yaml:"tests"`
 	Values       *valuesSchema      `yaml:"values"`
 	readerFields `yaml:",inline"`
-}
-
-// verifySchema is how an imported image's signature is checked: with a
-// key, or keyless.
-type verifySchema struct {
-	Key     string `yaml:"key"`
-	Keyless *struct {
-		Identity string `yaml:"identity"`
-		Issuer   string `yaml:"issuer"`
-	} `yaml:"keyless"`
 }
 
 type buildSchema struct {

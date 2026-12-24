@@ -8,7 +8,7 @@ import "fmt"
 // the delivery's result.
 //
 //	{ "name": "worker", "write": false }
-//	{ "name": "kyverno", "image": true, "write": false }
+//	{ "name": "kyverno", "import": true, "write": false }
 //
 // Nothing written, nothing is promoted: each environment builds or imports
 // its own, and the delivery is unchanged when the registry holds its image

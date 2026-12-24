@@ -12,10 +12,9 @@ import (
 func TestRegistryLayers(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "shop.yaml")
 	file := `
-metadata:
-  environments:
-    - { name: staging, branch: dev, domain: s, registry: ghcr.io/acme/staging }
-    - { name: production, branch: main, domain: p, registry: ghcr.io/acme/prod }
+environments:
+  - { name: staging, branch: dev, domain: s, registry: ghcr.io/acme/staging }
+  - { name: production, branch: main, domain: p, registry: ghcr.io/acme/prod }
 repositories:
   shop: { registry: ghcr.io/acme/shop }
 services:

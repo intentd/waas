@@ -9,13 +9,11 @@ import (
 )
 
 const withEnvironments = `{
-  "metadata": {
-    "environments": [
+  "environments": [
       {"name": "uat", "branch": "develop", "domain": "shop-uat"},
       {"name": "staging", "branch": "release", "domain": "shop-stg"},
       {"name": "production", "branch": "main", "domain": "shop"}
-    ]
-  },
+    ],
   "repositories": {
     "legacy": {"project": "dotnet", "branches": {"dev": "staging", "master": "production"}}
   },
@@ -32,9 +30,9 @@ func TestEnvironments_Parsed(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Environments{
-		{Name: "uat", Branch: "develop", Domain: "shop-uat"},
-		{Name: "staging", Branch: "release", Domain: "shop-stg"},
-		{Name: "production", Branch: "main", Domain: "shop"},
+		{Name: "uat", Branch: "develop", Domain: "shop-uat", Default: true},
+		{Name: "staging", Branch: "release", Domain: "shop-stg", Default: true},
+		{Name: "production", Branch: "main", Domain: "shop", Default: true},
 	}
 	if !reflect.DeepEqual(f.Environments, want) {
 		t.Errorf("environments = %+v", f.Environments)
@@ -68,15 +66,15 @@ func TestEnvironmentsFor_RepositoryBranchesReplaceTheFiles(t *testing.T) {
 
 func TestEnvironments_Problems(t *testing.T) {
 	for name, tc := range map[string]struct{ doc, want string }{
-		"not a list":       {`{"metadata": {"environments": {}}, "services": []}`, "expected a list, got an object"},
-		"no name":          {`{"metadata": {"environments": [{"branch": "dev"}]}, "services": []}`, "[0] is missing its name"},
-		"name twice":       {`{"metadata": {"environments": [{"name": "a"}, {"name": "a"}]}, "services": []}`, "a is listed twice"},
-		"branch twice":     {`{"metadata": {"environments": [{"name": "a", "branch": "dev"}, {"name": "b", "branch": "dev"}]}, "services": []}`, "branch dev delivers to both a and b"},
-		"field not text":   {`{"metadata": {"environments": [{"name": "a", "domain": 1}]}, "services": []}`, "[0].domain must be text"},
-		"unknown env":      {`{"metadata": {"environments": [{"name": "a"}]}, "repositories": {"r": {"branches": {"dev": "b"}}}, "services": []}`, "b is not an environment"},
-		"two branches":     {`{"metadata": {"environments": [{"name": "a"}]}, "repositories": {"r": {"branches": {"dev": "a", "x": "a"}}}, "services": []}`, "both deliver to a"},
-		"no environments":  {`{"repositories": {"r": {"branches": {"dev": "a"}}}, "services": []}`, "needs metadata.environments"},
-		"branches not map": {`{"metadata": {"environments": [{"name": "a"}]}, "repositories": {"r": {"branches": ["dev"]}}, "services": []}`, "expected an object, got a list"},
+		"not a list":       {`{"environments": {}, "services": []}`, "expected a list, got an object"},
+		"no name":          {`{"environments": [{"branch": "dev"}], "services": []}`, "[0] is missing its name"},
+		"name twice":       {`{"environments": [{"name": "a"}, {"name": "a"}], "services": []}`, "a is listed twice"},
+		"branch twice":     {`{"environments": [{"name": "a", "branch": "dev"}, {"name": "b", "branch": "dev"}], "services": []}`, "branch dev delivers to both a and b"},
+		"field not text":   {`{"environments": [{"name": "a", "domain": 1}], "services": []}`, "[0].domain must be text"},
+		"unknown env":      {`{"environments": [{"name": "a"}], "repositories": {"r": {"branches": {"dev": "b"}}}, "services": []}`, "b is not an environment"},
+		"two branches":     {`{"environments": [{"name": "a"}], "repositories": {"r": {"branches": {"dev": "a", "x": "a"}}}, "services": []}`, "both deliver to a"},
+		"no environments":  {`{"repositories": {"r": {"branches": {"dev": "a"}}}, "services": []}`, "needs environments"},
+		"branches not map": {`{"environments": [{"name": "a"}], "repositories": {"r": {"branches": ["dev"]}}, "services": []}`, "expected an object, got a list"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Parse("s.json", []byte(tc.doc))
@@ -199,25 +197,22 @@ func TestDeliverOn(t *testing.T) {
 	merged, push := DeliverOn{Merged: true}, DeliverOn{}
 	tagged := DeliverOn{Merged: true, Message: &MessageRule{Contains: "[deliver]"}}
 	dir := write(t, map[string]string{
-		"merged.json": `{"metadata": {"environments": [{"name": "staging", "branch": "dev", "deliver_on": "push"}, {"name": "production", "branch": "main"}]},
+		"merged.json": `{"environments": [{"name": "staging", "branch": "dev", "deliver_on": "push"}, {"name": "production", "branch": "main"}],
 		  "services": [{"name": "a"}]}`,
-		"push.json": `{"metadata": {"deliver_on": "push", "environments": [{"name": "staging", "branch": "dev"}, {"name": "production", "branch": "main", "deliver_on": "merged"}]},
+		"push.json": `{"environments": [{"name": "staging", "branch": "dev", "deliver_on": "push"}, {"name": "production", "branch": "main", "deliver_on": "merged"}],
 		  "services": [{"name": "a"}]}`,
-		"object.json": `{"metadata": {"deliver_on": {"merged": true, "message": {"contains": "[deliver]"}}, "environments": [{"name": "staging", "branch": "dev", "deliver_on": {}}, {"name": "production", "branch": "main"}]},
+		"object.json": `{"environments": [{"name": "staging", "branch": "dev", "deliver_on": {}}, {"name": "production", "branch": "main", "deliver_on": {"merged": true, "message": {"contains": "[deliver]"}}}],
 		  "services": [{"name": "a"}]}`,
 		"none.json": `{"services": [{"name": "a"}]}`,
-		"meta.json": `{"metadata": {"deliver_on": "push"}, "services": [{"name": "a"}]}`,
 	})
 	for file, want := range map[string][2]DeliverOn{
-		// The environment's own wins, else metadata.deliver_on, else merged.
+		// An environment's own, else merged.
 		"merged.json": {push, merged},
 		"push.json":   {push, merged},
 		// The object form; {} is push.
 		"object.json": {push, tagged},
-		// No environments declared: the default routes take merged...
+		// No environments declared: the default routes take merged.
 		"none.json": {merged, merged},
-		// ...or metadata.deliver_on.
-		"meta.json": {push, push},
 	} {
 		m, err := Resolve(Request{File: filepath.Join(dir, file), Repository: "r", Service: "a"})
 		if err != nil {
@@ -229,13 +224,15 @@ func TestDeliverOn(t *testing.T) {
 		}
 	}
 	for doc, want := range map[string]string{
-		`{"metadata": {"deliver_on": "always"}, "services": []}`:                              `metadata.deliver_on is "always": it must be merged, push or an object`,
-		`{"metadata": {"deliver_on": 1}, "services": []}`:                                     `metadata.deliver_on must be merged, push or an object`,
-		`{"metadata": {"environments": [{"name": "a", "deliver_on": true}]}, "services": []}`: "metadata.environments[0].deliver_on must be",
-		`{"metadata": {"deliver_on": {"tag": "x"}}, "services": []}`:                          "unknown field \"tag\"",
-		`{"metadata": {"deliver_on": {"message": {}}}, "services": []}`:                       "metadata.deliver_on.message needs contains, starts_with or matches",
-		`{"metadata": {"deliver_on": {"message": {"matches": "("}}}, "services": []}`:         "metadata.deliver_on.message.matches: error parsing regexp",
-		`{"metadata": {"deliver_on": {"message": {"has": "x"}}}, "services": []}`:             "unknown field \"has\"",
+		`{"environments": [{"name": "a", "deliver_on": "always"}], "services": []}`:                      `environments[0].deliver_on is "always": it must be merged, push or an object`,
+		`{"environments": [{"name": "a", "deliver_on": 1}], "services": []}`:                             `environments[0].deliver_on must be merged, push or an object`,
+		`{"environments": [{"name": "a", "deliver_on": true}], "services": []}`:                          "environments[0].deliver_on must be",
+		`{"environments": [{"name": "a", "deliver_on": {"tag": "x"}}], "services": []}`:                  "unknown field \"tag\"",
+		`{"environments": [{"name": "a", "deliver_on": {"message": {}}}], "services": []}`:               "environments[0].deliver_on.message needs contains, starts_with or matches",
+		`{"environments": [{"name": "a", "deliver_on": {"message": {"matches": "("}}}], "services": []}`: "environments[0].deliver_on.message.matches: error parsing regexp",
+		`{"environments": [{"name": "a", "deliver_on": {"message": {"has": "x"}}}], "services": []}`:     "unknown field \"has\"",
+		// The file-wide deliver_on is gone: each environment says its own.
+		`{"deliver_on": "push", "services": []}`: `unknown field "deliver_on"`,
 	} {
 		if _, err := Parse("s.json", []byte(doc)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err = %v, want it to mention %q", doc, err, want)

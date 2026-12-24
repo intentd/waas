@@ -8,10 +8,9 @@ import (
 // A field the file doesn't declare is refused wherever it is, and every one
 // is listed with the line it is on.
 func TestParse_RefusesUnknownFields(t *testing.T) {
-	doc := `metadata:
-  owner: platform
-  environments:
-    - { name: staging, branch: dev, region: eu }
+	doc := `owner: platform
+environments:
+  - { name: staging, branch: dev, region: eu }
 repositories:
   shop:
     replicas: 2
@@ -25,24 +24,22 @@ services:
 		t.Fatalf("err = %v, want *Invalid", err)
 	}
 	want := []string{
-		`line 2: unknown field "owner"`,
-		`line 4: unknown field "region"`,
-		`line 7: unknown field "replicas"`,
-		`line 10: unknown field "dockerFile"`,
+		`line 1: unknown field "owner"`,
+		`line 3: unknown field "region"`,
+		`line 6: unknown field "replicas"`,
+		`line 9: unknown field "dockerFile"`,
 	}
 	if !reflect.DeepEqual(inv.Problems, want) {
 		t.Errorf("problems:\n got %q\nwant %q", inv.Problems, want)
 	}
 }
 
-// extra and the fields for readers are allowed on the metadata, a
-// repository and an entry; a repository's extra merges under its entries'
+// extra and the fields for readers are allowed on a repository and an entry,
+// and the file has a name and a description; a repository's extra merges under its entries'
 // key by key.
 func TestParse_ExtraAndReaderFields(t *testing.T) {
-	doc := `metadata:
-  description: the shop
-  maintainer: platform
-  extra: { cost_centre: 42 }
+	doc := `name: Shop platform
+description: the shop
 repositories:
   shop:
     notes: built nightly
@@ -57,6 +54,9 @@ services:
 	f, err := Parse("s.yaml", []byte(doc))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if f.Name != "Shop platform" || f.Description != "the shop" {
+		t.Errorf("name %q, description %q", f.Name, f.Description)
 	}
 	got := f.WithDefaults(f.Services[0])["extra"].(map[string]any)
 	if got["team"] != "web" || got["tier"].(interface{ String() string }).String() != "2" || got["owner"] == nil {

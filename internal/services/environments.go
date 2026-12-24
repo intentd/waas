@@ -7,12 +7,10 @@ import (
 
 // Environment is where services deliver, and from which branch.
 //
-//	"metadata": {
-//	  "environments": [
+//	//	  "environments": [
 //	    { "name": "staging",    "branch": "dev",  "domain": "shop-dev" },
 //	    { "name": "production", "branch": "main", "domain": "shop" }
 //	  ]
-//	}
 //
 // The order is the promotion path: an environment promotes the image the one
 // before it built.
@@ -33,32 +31,39 @@ type Environment struct {
 	// PullRequest, set, proposes the environment's writes as pull
 	// requests, under each service's own (PullRequestFor).
 	PullRequest *PullRequest `json:"-"`
+	// Default says an entry without environments delivers here: false is
+	// default: false, an environment only a service that names it delivers to.
+	Default bool `json:"-"`
 	// Registry is where the environment's images are pushed, under each
 	// service's own (RegistryFor); "" is waas.yaml's.
 	Registry string `json:"-"`
 }
 type Environments []Environment
 
-// parseEnvironments reads metadata.environments: each needs a name, names
+// parseEnvironments reads environments: each needs a name, names
 // and branches are unique, every field is text, and deliver_on is a rule
 // (parseDeliverOn).
-func parseEnvironments(md object) Environments {
+func parseEnvironments(root object) Environments {
 	var out Environments
 	names, branches := map[string]bool{}, map[string]string{}
-	for _, o := range md.Objects("environments", "a list", "an object") {
+	for _, o := range root.Objects("environments", "a list", "an object") {
 		e := Environment{Name: o.Text("name"), Branch: o.Text("branch"), Domain: o.Text("domain"),
 			DeliverOn: parseDeliverOn(o, "deliver_on")}
 		e.Values = parseValues(o, "values")
 		e.PullRequest, _ = parsePullRequest(o, "pull_request")
 		e.Registry = checkRegistry(o)
+		e.Default = true
+		if o.Has("default") {
+			e.Default = o.Bool("default")
+		}
 		switch {
 		case e.Name == "":
 			o.add("%s is missing its name", o.At)
 		case names[e.Name]:
-			o.add("%s: %s is listed twice", md.path("environments"), e.Name)
+			o.add("%s: %s is listed twice", root.path("environments"), e.Name)
 		}
 		if prior, dup := branches[e.Branch]; dup && e.Branch != "" {
-			o.add("%s: branch %s delivers to both %s and %s", md.path("environments"), e.Branch, prior, e.Name)
+			o.add("%s: branch %s delivers to both %s and %s", root.path("environments"), e.Branch, prior, e.Name)
 		}
 		names[e.Name], branches[e.Branch] = true, e.Name
 		out = append(out, e)
@@ -89,14 +94,14 @@ func checkBranches(f *File, add func(string, ...any)) {
 			continue
 		}
 		if len(f.Environments) == 0 {
-			add("%s needs metadata.environments to name the environments", d.path("branches"))
+			add("%s needs environments to name them", d.path("branches"))
 			continue
 		}
 		used := map[string]string{}
 		for _, branch := range sortedKeys(m) {
 			name := m[branch]
 			if f.environment(name) == nil {
-				add("%s.%s: %s is not an environment in metadata.environments", d.path("branches"), branch, name)
+				add("%s.%s: %s is not an environment in environments", d.path("branches"), branch, name)
 				continue
 			}
 			if prior, dup := used[name]; dup {

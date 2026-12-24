@@ -67,7 +67,11 @@ checked as the block it is: it has to say only how services are made.`,
 			if err != nil {
 				return err
 			}
-			_, err = fmt.Fprintf(out, "✅ %s: %s, %s\n", f.Path, cmdutil.Count(len(f.Services), "service"), cmdutil.Count(len(f.Environments), "environment"))
+			title := f.Path
+			if f.Name != "" {
+				title += " (" + f.Name + ")"
+			}
+			_, err = fmt.Fprintf(out, "✅ %s: %s, %s\n", title, cmdutil.Count(len(f.Services), "service"), cmdutil.Count(len(f.Environments), "environment"))
 			return err
 		},
 	}
