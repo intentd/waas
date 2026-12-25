@@ -170,6 +170,7 @@ One entry per service:
 | `build.args` | | build arguments, `KEY: value`; a service's merge over its repository's by key. The same in every environment: an image is promoted as it is, so what differs per environment belongs in the values |
 | `build.secrets` | | build secrets, each `{ id, env }` (an environment variable) or `{ id, src }` (a file, from the repository's root), for the Dockerfile's `RUN --mount=type=secret,id=…`; never in the image's history. A service's replace its repository's |
 | `build.paths` | none: every run builds | the files its image is built from, from the repository's root, globs allowed and `!` excluding: it's built again only when one of them changed ([Building what changed](#building-what-changed)). A service's add to its repository's |
+| `build.policy` | `always` | `if_not_present`, or `{ when, scan, tests }`: take the image this run already pushed, rather than building it again ([Reusing a build](#reusing-a-build)) |
 | `import` | `false` | `true`: deliver the image its Dockerfile names, instead of building; `{ verify: … }` also checks the image's own signature first ([Importing an image](#importing-an-image)) |
 | `write` | `true` | `false`: push and sign the image only, and write it nowhere ([Writing nothing](#writing-nothing)) |
 | `needs` | none | services that must be delivered before this one is written ([Delivery dependencies](#delivery-dependencies)) |
@@ -180,6 +181,8 @@ One entry per service:
 | `values` | the environment's | where its image is written |
 | `description`, `notes`, `maintainer`, `requires` | | for the people who read the file |
 | `extra` | | your own fields ([Your own fields](#your-own-fields)) |
+
+The same service twice for a repository is an error, and so are two services of different repositories that would push the same image or write the same field in an environment they both deliver to: one would overwrite the other's. The same name in two repositories is fine while they differ in an environment, a domain, a registry or their `values`.
 
 A repository's defaults take the same fields as an entry, `name` and `repository` aside, and `branches`.
 
@@ -454,6 +457,38 @@ repositories:
 - **Only the paths count:** a change to the service's entry in this file, such as its `build.args`, rebuilds it only with a change to one of its paths. To rebuild an image whose files haven't changed, for the security fixes of its base image, change one of them: a date in a comment, or an `ARG` that changes the build.
 - Commits are compared as `deliver.compare` says ([waas.yaml](waas-file.md)). GitHub's comparison lists at most 300 files: when that many differ and none of them is one of the paths, waas can't tell, and builds.
 - **Not with an import,** which is delivered once per version of its tag, nor with `write: false`, which writes no image to compare with.
+
+## Reusing a build
+
+A delivery builds, tests, scans and pushes the image, then writes its tag to GitOps. When the push worked and the write didn't (the GitOps repository was busy, a token expired, signing failed), running the delivery again builds the same image from the start. `build.policy` asks the registry first:
+
+```yaml
+repositories:
+  shop: { build: { policy: if_not_present } }          # the shorthand
+services:
+  - { repository: shop, name: api }
+  - { repository: shop, name: web, build: { policy: always } }   # this one rebuilds
+  - repository: shop
+    name: payments
+    build:
+      policy:
+        scan: true     # when: if_not_present from the repository, and its scan again
+        tests: true    # and its post_build tests
+```
+
+| Field | Default | What it is |
+|---|---|---|
+| `when` | `always` | `always` builds; `if_not_present` takes the image at this run's tag (`build-<run>-sha-<commit>`) when the registry holds it |
+| `scan` | `false` | run the image scan again on the image taken |
+| `tests` | `false` | run its `post_build` tests again |
+
+`scan` and `tests` are what runs again on an image taken from the registry, so they need `when: if_not_present`; with `always`, which builds, they're an error. The string form is `when` alone, and the layers merge key by key: a repository says `when`, a service adds `scan`.
+
+- **The image** is taken as it is: nothing is built. Its tests and scan ran before it was pushed, and an image that fails either is never pushed. Its digest is read from the registry, and the tag is written.
+- **A rollback** is the same: rerun an old delivery and its image, still in the registry, is written to GitOps again, and the controller syncs it, with nothing in the cluster knowing it went back. The rules may have changed since, so `scan` and `tests` run today's again, and the policy's `blackout` and `delivery_windows` still apply.
+- **With signing on,** an image whose signature verifies is left as it is, and one that doesn't is signed now, with its SBOM attested. Signing isn't a setting here: an image waas writes is signed when the platform says so. Without signing, the registry's tag is trusted.
+- **A service that writes nothing** is already unchanged when the registry holds its image, and nothing runs again. An import is never built, so it has no build policy.
+- **A new commit or run** has a new tag, so it builds.
 
 ## Promotion
 

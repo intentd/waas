@@ -204,3 +204,88 @@ func TestInclude_ListRefused(t *testing.T) {
 		}
 	}
 }
+
+// The same name in two repositories is fine while the services don't push the
+// same image or write the same field; it is refused when they do.
+func TestCollisions(t *testing.T) {
+	envs := "environments:\n  - { name: production, branch: main, domain: p }\n"
+	for name, tc := range map[string]struct{ services, want string }{
+		"the same name, one repository": {
+			"  - { repository: a, name: api }\n  - { repository: a, name: api }\n", "api is already listed for a",
+		},
+		"the same name in two repositories, colliding": {
+			"  - { repository: a, name: api }\n  - { repository: b, name: api }\n", "both push the image api-p in production",
+		},
+		"another registry, the same field": {
+			"  - { repository: a, name: api }\n  - { repository: b, name: api, registry: ghcr.io/b }\n", "both write",
+		},
+		"another registry and its own field": {
+			"  - { repository: a, name: api }\n  - { repository: b, name: api, registry: ghcr.io/b, values: { key: \"services.b-{name}\" } }\n", "",
+		},
+		"another environment": {
+			"  - { repository: a, name: api, environments: [production] }\n  - { repository: b, name: api, environments: [staging] }\n", "",
+		},
+	} {
+		doc := envs + "  - { name: staging, branch: dev, domain: s }\nservices:\n" + tc.services
+		_, err := Parse("s.yaml", []byte(doc))
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("%s: %v", name, err)
+		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+			t.Errorf("%s: %v, want %q", name, err, tc.want)
+		}
+	}
+}
+
+// build.policy is laid over like the rest of build, key by key: a repository
+// says when, a service adds what runs again. The string is the shorthand.
+func TestBuildPolicy(t *testing.T) {
+	f, err := Parse("s.yaml", []byte(`
+repositories:
+  shop: { build: { policy: if_not_present } }
+  strict: { build: { policy: { when: if_not_present, scan: true } } }
+services:
+  - { repository: shop, name: api }
+  - { repository: shop, name: web, build: { policy: always } }
+  - { repository: shop, name: db, build: { policy: { tests: true } } }
+  - { repository: strict, name: gate, build: { policy: { scan: false, tests: true } } }
+  - { repository: other, name: tool }
+  - { repository: shop, name: vendor, import: true, write: false }
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type got struct {
+		reuse, scan, tests bool
+	}
+	have := map[string]got{}
+	for _, e := range f.Services {
+		m := f.WithDefaults(e)
+		b := m.Build()
+		have[e.Name()] = got{m.ReusesBuild(), b.Rescan, b.Retest}
+	}
+	for name, want := range map[string]got{
+		"api":    {true, false, false},
+		"web":    {false, false, false},
+		"db":     {true, false, true}, // when from the repository, tests from the service
+		"gate":   {true, false, true}, // the service's scan: false over the repository's true
+		"tool":   {false, false, false},
+		"vendor": {false, false, false},
+	} {
+		if have[name] != want {
+			t.Errorf("%s: %+v, want %+v", name, have[name], want)
+		}
+	}
+	for doc, want := range map[string]string{
+		"services:\n  - { name: a, build: { policy: sometimes } }\n":                             "it must be always or if_not_present",
+		"services:\n  - { name: a, build: { policy: { when: if_not_present, retry: 3 } } }\n":    "build.policy has when, scan and tests",
+		"services:\n  - { name: a, build: { policy: { scan: true } } }\n":                        "they need when: if_not_present",
+		"services:\n  - { name: a, build: { policy: { when: always, tests: true } } }\n":         "they need when: if_not_present",
+		"services:\n  - { name: a, import: true, build: { policy: if_not_present } }\n":          "no build policy",
+		"services:\n  - { name: a, build: { policy: { when: if_not_present, scan: maybe } } }\n": "scan",
+	} {
+		if _, err := Parse("s.yaml", []byte(doc)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v", doc, err)
+		}
+	}
+}

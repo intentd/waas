@@ -84,6 +84,12 @@ type Request struct {
 	// NoWrite writes the image nowhere: no Target, no GitOps repository,
 	// and no Promote.
 	NoWrite bool
+	// Reuse takes the image already in the registry at the tag, from an earlier
+	// attempt that pushed it and didn't finish, instead of building it again.
+	Reuse bool
+	// Rescan and Retest run the image scan and the post_build tests on an
+	// image it takes, as a build would have before pushing it.
+	Rescan, Retest bool
 	// Needs are the effective delivery dependencies from the plan.
 	Needs *Needs
 	// Repository is its image without a tag, registry/name.
@@ -347,6 +353,35 @@ func Run(ctx context.Context, e services.Entry, r Request, d Deps, plan *service
 			return res, fmt.Errorf("preflight: %w", err)
 		}
 		fmt.Fprintln(out, "✅ Preflight: the registry and the GitOps repository take pushes")
+	}
+
+	if r.Reuse && r.Import == nil && !r.NoWrite {
+		reused, signed, findings, err := reuseBuilt(ctx, r, d, &img, out)
+		res.Findings = findings
+		if err != nil {
+			return res, err
+		}
+		if reused {
+			res.How = "reused, built by an earlier attempt"
+			var again []string
+			if r.Retest {
+				again = append(again, "retested")
+			}
+			if r.Rescan && r.Scan != nil {
+				again = append(again, "rescanned")
+			}
+			if signed {
+				again = append(again, "signed")
+			}
+			if n := len(again); n > 1 {
+				res.How += ", " + strings.Join(again[:n-1], ", ") + " and " + again[n-1]
+			} else if n == 1 {
+				res.How += " and " + again[0]
+			}
+			res.Image, res.Shown = img, img.Shown(p)
+			res.Outcome = Built
+			return res, land(ctx, e, r, d, file, doc, p, img, &res, plan)
+		}
 	}
 
 	if err := d.Tests.Check(ctx, r.Tests); err != nil {

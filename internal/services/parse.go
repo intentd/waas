@@ -103,6 +103,7 @@ func Parse(path string, raw []byte) (*File, error) {
 		return nil, &Invalid{Path: path, Problems: problems}
 	}
 
+	normalizeBuildPolicies(doc)
 	f := &File{Path: path, DefaultEnvironments: DefaultEnvironments, Repositories: map[string]Entry{}, DeliverOn: defaultDeliverOn()}
 	inv := &Invalid{Path: path}
 	root := object{m: doc, add: inv.add}
@@ -126,6 +127,7 @@ func Parse(path string, raw []byte) (*File, error) {
 	f.Policy = parsePolicy(root, f)
 	checkPromotions(f, root)
 	checkDuplicates(f, root)
+	checkCollisions(f, root)
 	checkNeeds(f, root)
 	checkImports(f, root)
 	checkWrites(f, root)
