@@ -73,9 +73,6 @@ func checkImports(f *File, root object) {
 			checkVerify(spec)
 		}
 		if !e.Imports() {
-			if b := e.Build(); (b.Rescan || b.Retest) && b.Policy != BuildIfNotPresent {
-				o.add("%s: build.policy scan and tests run on an image taken from the registry: they need when: if_not_present", at)
-			}
 			continue
 		}
 		if o.Has("project") {
@@ -138,6 +135,5 @@ func checkVerify(o object) {
 // ignores it.
 func ownPolicy(e Entry) bool {
 	b, _ := e["build"].(map[string]any)
-	policy, _ := b["policy"].(map[string]any)
-	return len(policy) > 0
+	return b["policy"] != nil
 }

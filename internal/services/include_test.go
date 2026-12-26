@@ -237,18 +237,24 @@ func TestCollisions(t *testing.T) {
 	}
 }
 
-// build.policy is laid over like the rest of build, key by key: a repository
-// says when, a service adds what runs again. The string is the shorthand.
+// build.policy is laid over like the rest of build: if_not_present merges key
+// by key, so a repository sets it and a service adds what runs again, and
+// always replaces it, settings and all.
 func TestBuildPolicy(t *testing.T) {
 	f, err := Parse("s.yaml", []byte(`
 repositories:
   shop: { build: { policy: if_not_present } }
-  strict: { build: { policy: { when: if_not_present, scan: true } } }
+  strict: { build: { policy: { if_not_present: { scan: true } } } }
+  fresh: { build: { policy: always } }
 services:
   - { repository: shop, name: api }
   - { repository: shop, name: web, build: { policy: always } }
-  - { repository: shop, name: db, build: { policy: { tests: true } } }
-  - { repository: strict, name: gate, build: { policy: { scan: false, tests: true } } }
+  - { repository: shop, name: db, build: { policy: { if_not_present: { tests: true } } } }
+  - { repository: strict, name: gate, build: { policy: { if_not_present: { scan: false, tests: true } } } }
+  - { repository: strict, name: keep, build: { policy: if_not_present } }
+  - { repository: strict, name: both, build: { policy: { if_not_present: { tests: true } } } }
+  - { repository: strict, name: rebuild, build: { policy: always } }
+  - { repository: fresh, name: cached, build: { policy: if_not_present } }
   - { repository: other, name: tool }
   - { repository: shop, name: vendor, import: true, write: false }
 `))
@@ -265,24 +271,31 @@ services:
 		have[e.Name()] = got{m.ReusesBuild(), b.Rescan, b.Retest}
 	}
 	for name, want := range map[string]got{
-		"api":    {true, false, false},
-		"web":    {false, false, false},
-		"db":     {true, false, true}, // when from the repository, tests from the service
-		"gate":   {true, false, true}, // the service's scan: false over the repository's true
-		"tool":   {false, false, false},
-		"vendor": {false, false, false},
+		"api":     {true, false, false},
+		"web":     {false, false, false},
+		"db":      {true, false, true},   // if_not_present from the repository, tests from the service
+		"gate":    {true, false, true},   // the service's scan: false over the repository's true
+		"keep":    {true, true, false},   // the shorthand keeps the repository's scan
+		"both":    {true, true, true},    // one setting from each layer
+		"rebuild": {false, false, false}, // always drops the repository's scan
+		"cached":  {true, false, false},
+		"tool":    {false, false, false},
+		"vendor":  {false, false, false},
 	} {
 		if have[name] != want {
 			t.Errorf("%s: %+v, want %+v", name, have[name], want)
 		}
 	}
 	for doc, want := range map[string]string{
-		"services:\n  - { name: a, build: { policy: sometimes } }\n":                             "it must be always or if_not_present",
-		"services:\n  - { name: a, build: { policy: { when: if_not_present, retry: 3 } } }\n":    "build.policy has when, scan and tests",
-		"services:\n  - { name: a, build: { policy: { scan: true } } }\n":                        "they need when: if_not_present",
-		"services:\n  - { name: a, build: { policy: { when: always, tests: true } } }\n":         "they need when: if_not_present",
-		"services:\n  - { name: a, import: true, build: { policy: if_not_present } }\n":          "no build policy",
-		"services:\n  - { name: a, build: { policy: { when: if_not_present, scan: maybe } } }\n": "scan",
+		"services:\n  - { name: a, build: { policy: sometimes } }\n":                           "it must be always, if_not_present",
+		"services:\n  - { name: a, build: { policy: { when: if_not_present } } }\n":            "build.policy.when",
+		"services:\n  - { name: a, build: { policy: { always: { scan: true } } } }\n":          "build.policy.always",
+		"services:\n  - { name: a, build: { policy: {} } }\n":                                  "build.policy must be",
+		"services:\n  - { name: a, build: { policy: { if_not_present: { retry: 3 } } } }\n":    "has scan and tests",
+		"services:\n  - { name: a, build: { policy: { if_not_present: true } } }\n":            "an object of scan and tests",
+		"services:\n  - { name: a, build: { policy: { if_not_present: { scan: maybe } } } }\n": "must be true or false",
+		"services:\n  - { name: a, import: true, build: { policy: if_not_present } }\n":        "no build policy",
+		"services:\n  - { name: a, import: true, build: { policy: always } }\n":                "no build policy",
 	} {
 		if _, err := Parse("s.yaml", []byte(doc)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v", doc, err)

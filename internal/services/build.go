@@ -101,8 +101,15 @@ func (e Entry) Build() ImageBuild {
 		return ImageBuild{}
 	}
 	b := ImageBuild{Dockerfile: o.Text("dockerfile"), Target: o.Text("target"), Context: o.Text("context")}
-	if pol, ok := o.Object("policy", "an object"); ok || !o.Has("policy") {
-		b.Policy, b.Rescan, b.Retest = pol.Text("when"), pol.Bool("scan"), pol.Bool("tests")
+	switch p := o.Raw("policy").(type) {
+	case string:
+		b.Policy = p
+	case map[string]any:
+		if again, ok := p[BuildIfNotPresent].(map[string]any); ok {
+			b.Policy = BuildIfNotPresent
+			b.Rescan, _ = again["scan"].(bool)
+			b.Retest, _ = again["tests"].(bool)
+		}
 	}
 	args := o.TextMap("args", "an object")
 	for _, k := range slices.Sorted(maps.Keys(args)) {
@@ -225,42 +232,69 @@ func (e Entry) ReusesBuild() bool {
 	return !e.Imports() && e.Writes() && e.Build().Policy == BuildIfNotPresent
 }
 
-// parseBuildPolicy checks build.policy, an object once normalized:
+// parseBuildPolicy checks build.policy:
 //
-//	policy: if_not_present                   # when: if_not_present
-//	policy: { when: if_not_present, scan: true, tests: true }
+//	policy: always
+//	policy: if_not_present                                   # nothing runs again
+//	policy: { if_not_present: { scan: true, tests: true } }
 //
 // scan and tests run again on an image taken from the registry: its image
-// scan, and its post_build tests.
+// scan, and its post_build tests. Only if_not_present takes them.
 func parseBuildPolicy(b object) {
-	pol, ok := b.Object("policy", "when: always or if_not_present, or an object: { when, scan, tests }")
+	const want = "always, if_not_present, or { if_not_present: { scan, tests } }"
+	if v, ok := b.Raw("policy").(string); ok {
+		if v != BuildAlways {
+			b.add("%s is %q: it must be %s", b.path("policy"), v, want)
+		}
+		return
+	}
+	pol, ok := b.Object("policy", want)
 	if !ok {
 		return
 	}
+	if len(pol.m) == 0 {
+		b.add("%s must be %s", b.path("policy"), want)
+	}
 	for key := range pol.m {
-		if key != "when" && key != "scan" && key != "tests" {
-			b.add("%s.%s: build.policy has when, scan and tests", b.path("policy"), key)
+		if key != BuildIfNotPresent {
+			b.add("%s.%s: build.policy must be %s", b.path("policy"), key, want)
 		}
 	}
-	if pol.Has("when") {
-		if v := pol.Text("when"); v != BuildAlways && v != BuildIfNotPresent {
-			b.add("%s is %q: it must be %s or %s", pol.path("when"), v, BuildAlways, BuildIfNotPresent)
+	if !pol.Has(BuildIfNotPresent) {
+		return
+	}
+	again, ok := pol.Object(BuildIfNotPresent, "an object of scan and tests")
+	if !ok {
+		return
+	}
+	for key := range again.m {
+		if key != "scan" && key != "tests" {
+			b.add("%s.%s: %s has scan and tests", pol.path(BuildIfNotPresent), key, BuildIfNotPresent)
 		}
 	}
-	pol.Bool("scan")
-	pol.Bool("tests")
+	again.Bool("scan")
+	again.Bool("tests")
 }
 
-// normalizeBuildPolicy turns the shorthand build.policy, a string, into its
-// object, so the layers merge key by key: a repository says when, and a
-// service adds scan.
+// normalizeBuildPolicy turns the shorthand if_not_present into its object,
+// so the layers merge key by key: a repository says if_not_present, and a
+// service adds scan. always stays text, so it replaces a lower layer's
+// object, and the settings in it go with it.
 func normalizeBuildPolicy(e map[string]any) {
 	b, ok := e["build"].(map[string]any)
 	if !ok {
 		return
 	}
-	if when, ok := b["policy"].(string); ok {
-		b["policy"] = map[string]any{"when": when}
+	switch p := b["policy"].(type) {
+	case string:
+		if p == BuildIfNotPresent {
+			b["policy"] = map[string]any{BuildIfNotPresent: map[string]any{}}
+		}
+	case map[string]any:
+		// "if_not_present:" with nothing under it.
+		if again, ok := p[BuildIfNotPresent]; ok && again == nil {
+			p[BuildIfNotPresent] = map[string]any{}
+		}
 	}
 }
 

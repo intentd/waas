@@ -170,7 +170,7 @@ One entry per service:
 | `build.args` | | build arguments, `KEY: value`; a service's merge over its repository's by key. The same in every environment: an image is promoted as it is, so what differs per environment belongs in the values |
 | `build.secrets` | | build secrets, each `{ id, env }` (an environment variable) or `{ id, src }` (a file, from the repository's root), for the Dockerfile's `RUN --mount=type=secret,id=…`; never in the image's history. A service's replace its repository's |
 | `build.paths` | none: every run builds | the files its image is built from, from the repository's root, globs allowed and `!` excluding: it's built again only when one of them changed ([Building what changed](#building-what-changed)). A service's add to its repository's |
-| `build.policy` | `always` | `if_not_present`, or `{ when, scan, tests }`: take the image this run already pushed, rather than building it again ([Reusing a build](#reusing-a-build)) |
+| `build.policy` | `always` | `if_not_present`, or `{ if_not_present: { scan, tests } }`: take the image this run already pushed, rather than building it again ([Reusing a build](#reusing-a-build)) |
 | `import` | `false` | `true`: deliver the image its Dockerfile names, instead of building; `{ verify: … }` also checks the image's own signature first ([Importing an image](#importing-an-image)) |
 | `write` | `true` | `false`: push and sign the image only, and write it nowhere ([Writing nothing](#writing-nothing)) |
 | `needs` | none | services that must be delivered before this one is written ([Delivery dependencies](#delivery-dependencies)) |
@@ -464,7 +464,7 @@ A delivery builds, tests, scans and pushes the image, then writes its tag to Git
 
 ```yaml
 repositories:
-  shop: { build: { policy: if_not_present } }          # the shorthand
+  shop: { build: { policy: if_not_present } }          # nothing runs again
 services:
   - { repository: shop, name: api }
   - { repository: shop, name: web, build: { policy: always } }   # this one rebuilds
@@ -472,17 +472,18 @@ services:
     name: payments
     build:
       policy:
-        scan: true     # when: if_not_present from the repository, and its scan again
-        tests: true    # and its post_build tests
+        if_not_present:
+          scan: true     # its scan again
+          tests: true    # and its post_build tests
 ```
 
-| Field | Default | What it is |
-|---|---|---|
-| `when` | `always` | `always` builds; `if_not_present` takes the image at this run's tag (`build-<run>-sha-<commit>`) when the registry holds it |
-| `scan` | `false` | run the image scan again on the image taken |
-| `tests` | `false` | run its `post_build` tests again |
+| `policy` | What it does |
+|---|---|
+| `always` (default) | builds |
+| `if_not_present` | takes the image at this run's tag (`build-<run>-sha-<commit>`) when the registry holds it, else builds |
+| `{ if_not_present: { scan, tests } }` | the same, and on an image taken from the registry runs its image scan (`scan`) and its `post_build` tests (`tests`) again; both are `false` unless set |
 
-`scan` and `tests` are what runs again on an image taken from the registry, so they need `when: if_not_present`; with `always`, which builds, they're an error. The string form is `when` alone, and the layers merge key by key: a repository says `when`, a service adds `scan`.
+The layers merge: `if_not_present` settings add up key by key, so a repository says `if_not_present` and a service adds `scan`. `always` replaces the whole policy, so a service that says it drops its repository's `scan` and `tests` too.
 
 - **The image** is taken as it is: nothing is built. Its tests and scan ran before it was pushed, and an image that fails either is never pushed. Its digest is read from the registry, and the tag is written.
 - **A rollback** is the same: rerun an old delivery and its image, still in the registry, is written to GitOps again, and the controller syncs it, with nothing in the cluster knowing it went back. The rules may have changed since, so `scan` and `tests` run today's again, and the policy's `blackout` and `delivery_windows` still apply.

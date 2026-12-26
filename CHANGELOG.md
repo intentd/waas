@@ -8,7 +8,7 @@ Notable changes to waas. It is before 1.0, so a minor version may change fields 
 
 ### Added
 
-- **`build.policy`**: `if_not_present` takes the image this run already pushed, rather than building it again, for a delivery rerun after the push worked and the GitOps write didn't, or an old one rerun as a rollback. The object form `{ when, scan, tests }` runs the image scan and the `post_build` tests again on the image taken, which need `when: if_not_present`. Layered like the rest of `build`; `always` is the default ([reusing a build](docs/reference/services-file.md#reusing-a-build)).
+- **`build.policy`**: `if_not_present` takes the image this run already pushed, rather than building it again, for a delivery rerun after the push worked and the GitOps write didn't, or an old one rerun as a rollback. `{ if_not_present: { scan, tests } }` also runs the image scan and the `post_build` tests again on the image taken. Layered like the rest of `build`; `always`, the default, replaces a lower layer's policy ([reusing a build](docs/reference/services-file.md#reusing-a-build)).
 - Two services of different repositories that would push the same image or write the same field are refused, as a service listed twice for a repository is: one would overwrite the other.
 - **`include` for `environments`, `repositories`, `services` and `policy`**: each can be kept in one file or a list of files, from the directory of the file that includes it, instead of inline. Lists join in order and maps merge, a key in two files is refused, and a section is one or the other ([include](docs/reference/services-file.md#include)).
 - A service listed twice for a repository is refused, whichever files say it.
