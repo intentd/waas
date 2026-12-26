@@ -5,13 +5,13 @@
 | Path | Contents |
 |---|---|
 | `templates/` | One folder per CI waas supports natively |
-| `templates/github/` | GitHub's actions: `plan`, `deliver` and `notify`, each a call of the CLI, and `setup-waas`, which installs it |
+| `templates/github/` | GitHub's actions: `plan`, `build`, `deliver` and `notify`, each a call of the CLI, and `setup-waas`, which installs it |
 | `templates/gitlab/` | The GitLab CI/CD template: `delivery.yml` (included by clients) and `deliver.yml` (the child pipeline's jobs) |
 | `.github/workflows/` | The reusable workflow, `delivery.yml`, which must live here for GitHub to call it; it uses `templates/github`. And waas's own CI |
 | `cmd/`, `internal/`, `Makefile` | The `waas` CLI and its build; every decision is in `internal/`, with tests, and `cmd/` only reads flags |
 | `e2e/` | The end-to-end test: the `waas` binary plans, delivers, promotes and notifies, as a CI runs it |
 | `install.sh`, `hack/release.sh` | Installing the CLI anywhere; making a release |
-| `docs/` | `reference/` (the services file, the environment, the outputs) and this page |
+| `docs/` | `reference/` (the services file, the environment, the outputs), [the security model](security.md) and this page |
 | `examples/` | A minimal setup, GitLab and plain-shell deliveries, and a real platform's workflow and catalog |
 | `assets/` | The logo, `waas.svg` |
 
