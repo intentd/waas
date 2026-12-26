@@ -73,6 +73,8 @@ func request(c ci.Context, p *services.Plan, e services.Entry, name string, s *c
 	r.Image = build.Image{Dockerfile: or(b.Dockerfile, "Dockerfile"), Context: or(b.Context, "."), Target: b.Target,
 		BuildArgs: b.Args, Secrets: b.Secrets}
 	r.Paths = e.ComparedPaths()
+	r.Reuse = e.ReusesBuild()
+	r.Rescan, r.Retest = e.Build().Rescan, e.Build().Retest
 	if ch := e.Change(); ch.Action != "" {
 		r.Planned, r.Tag = &ch, p.Tag
 	}

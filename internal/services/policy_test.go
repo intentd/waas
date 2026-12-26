@@ -584,7 +584,7 @@ policy:
   exceptions:` + tt.exceptions + `
 services:
   - { repository: shop, name: api }
-  - { repository: billing, name: api }
+  - { repository: billing, name: api, registry: ghcr.io/billing, values: { key: "services.billing-{name}" } }
 `
 			_, err := Parse("s.yaml", []byte(raw))
 

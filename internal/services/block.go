@@ -54,6 +54,7 @@ func readBlock(path string) (*block, *Invalid, error) {
 		return nil, &Invalid{Path: path, Problems: problems}, nil
 	}
 
+	normalizeBuildPolicies(doc)
 	root := object{m: doc, add: inv.add}
 	b := &block{path: path}
 	if d, ok := root.Object("defaults", "an object of what every service has in common: project, build, tests"); ok {

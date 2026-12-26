@@ -4,12 +4,12 @@ Notable changes to waas. It is before 1.0, so a minor version may change fields 
 
 ## Unreleased
 
-### Added
-
 ## 0.2.0
 
 ### Added
 
+- **`build.policy`**: `if_not_present` takes the image this run already pushed, rather than building it again, for a delivery rerun after the push worked and the GitOps write didn't, or an old one rerun as a rollback. The object form `{ when, scan, tests }` runs the image scan and the `post_build` tests again on the image taken, which need `when: if_not_present`. Layered like the rest of `build`; `always` is the default ([reusing a build](docs/reference/services-file.md#reusing-a-build)).
+- Two services of different repositories that would push the same image or write the same field are refused, as a service listed twice for a repository is: one would overwrite the other.
 - **`include` for `environments`, `repositories`, `services` and `policy`**: each can be kept in one file or a list of files, from the directory of the file that includes it, instead of inline. Lists join in order and maps merge, a key in two files is refused, and a section is one or the other ([include](docs/reference/services-file.md#include)).
 - A service listed twice for a repository is refused, whichever files say it.
 - **A repository's block.** A service repository describes how its own services are built and tested in a `services.yaml` of its own, with only a `services` block (`project`, `build`, `tests`, `needs`, …). The platform's catalog registers which services it may deliver and says where each goes; a repository setting what is the platform's, or a service the platform hasn't registered, is refused ([a repository's block](docs/reference/services-file.md#a-repositorys-block)). `services.local` names another file.

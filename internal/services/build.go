@@ -39,7 +39,21 @@ type ImageBuild struct {
 	// environment after promotes it while none changed. None: every run
 	// builds, and promotion compares the whole repository.
 	Paths []string `json:"paths,omitempty"`
+	// Policy is when the image is built: always (the default), or only if
+	// the registry doesn't hold this run's image already.
+	Policy string `json:"policy,omitempty"`
+	// Rescan and Retest are what runs again on an image taken from the
+	// registry: its scan, and its post_build tests.
+	Rescan bool `json:"rescan,omitempty"`
+	Retest bool `json:"retest,omitempty"`
 }
+
+// The build policies: always builds; if_not_present reuses the image this
+// run, on an earlier attempt, pushed and didn't finish delivering.
+const (
+	BuildAlways       = "always"
+	BuildIfNotPresent = "if_not_present"
+)
 
 var buildKeys = []string{"dockerfile", "target", "context"}
 
@@ -48,7 +62,7 @@ func parseBuild(o object, key string) {
 	if !o.Has(key) {
 		return
 	}
-	b, ok := o.Object(key, "an object of dockerfile, target, context, args, secrets and paths")
+	b, ok := o.Object(key, "an object of dockerfile, target, context, args, secrets, paths and policy")
 	if !ok {
 		return
 	}
@@ -63,6 +77,9 @@ func parseBuild(o object, key string) {
 		if (s.Text("env") == "") == (s.Text("src") == "") {
 			s.add("%s is one of env (an environment variable) and src (a file)", s.At)
 		}
+	}
+	if b.Has("policy") {
+		parseBuildPolicy(b)
 	}
 	if b.Has("paths") {
 		paths := b.Texts("paths", "a list of paths, from the repository's root")
@@ -84,6 +101,9 @@ func (e Entry) Build() ImageBuild {
 		return ImageBuild{}
 	}
 	b := ImageBuild{Dockerfile: o.Text("dockerfile"), Target: o.Text("target"), Context: o.Text("context")}
+	if pol, ok := o.Object("policy", "an object"); ok || !o.Has("policy") {
+		b.Policy, b.Rescan, b.Retest = pol.Text("when"), pol.Bool("scan"), pol.Bool("tests")
+	}
 	args := o.TextMap("args", "an object")
 	for _, k := range slices.Sorted(maps.Keys(args)) {
 		b.Args = append(b.Args, [2]string{k, args[k]})
@@ -196,4 +216,72 @@ func (e Entry) Promotion() (p Promotion, ok bool) {
 		return p, true
 	}
 	return Promotion{}, true
+}
+
+// ReusesBuild says a delivery of e takes the image already in the registry at
+// its tag, from an earlier attempt, rather than building it again. A service
+// that writes nothing does already, and an import is never built.
+func (e Entry) ReusesBuild() bool {
+	return !e.Imports() && e.Writes() && e.Build().Policy == BuildIfNotPresent
+}
+
+// parseBuildPolicy checks build.policy, an object once normalized:
+//
+//	policy: if_not_present                   # when: if_not_present
+//	policy: { when: if_not_present, scan: true, tests: true }
+//
+// scan and tests run again on an image taken from the registry: its image
+// scan, and its post_build tests.
+func parseBuildPolicy(b object) {
+	pol, ok := b.Object("policy", "when: always or if_not_present, or an object: { when, scan, tests }")
+	if !ok {
+		return
+	}
+	for key := range pol.m {
+		if key != "when" && key != "scan" && key != "tests" {
+			b.add("%s.%s: build.policy has when, scan and tests", b.path("policy"), key)
+		}
+	}
+	if pol.Has("when") {
+		if v := pol.Text("when"); v != BuildAlways && v != BuildIfNotPresent {
+			b.add("%s is %q: it must be %s or %s", pol.path("when"), v, BuildAlways, BuildIfNotPresent)
+		}
+	}
+	pol.Bool("scan")
+	pol.Bool("tests")
+}
+
+// normalizeBuildPolicy turns the shorthand build.policy, a string, into its
+// object, so the layers merge key by key: a repository says when, and a
+// service adds scan.
+func normalizeBuildPolicy(e map[string]any) {
+	b, ok := e["build"].(map[string]any)
+	if !ok {
+		return
+	}
+	if when, ok := b["policy"].(string); ok {
+		b["policy"] = map[string]any{"when": when}
+	}
+}
+
+// normalizeBuildPolicies does it for the entries of doc: its services, its
+// repositories and a block's defaults.
+func normalizeBuildPolicies(doc map[string]any) {
+	if list, ok := doc["services"].([]any); ok {
+		for _, item := range list {
+			if e, ok := item.(map[string]any); ok {
+				normalizeBuildPolicy(e)
+			}
+		}
+	}
+	if repos, ok := doc["repositories"].(map[string]any); ok {
+		for _, item := range repos {
+			if e, ok := item.(map[string]any); ok {
+				normalizeBuildPolicy(e)
+			}
+		}
+	}
+	if d, ok := doc["defaults"].(map[string]any); ok {
+		normalizeBuildPolicy(d)
+	}
 }

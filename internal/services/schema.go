@@ -152,6 +152,7 @@ type buildSchema struct {
 	Args       map[string]string `yaml:"args"`
 	Secrets    []secretSchema    `yaml:"secrets"`
 	Paths      []string          `yaml:"paths"`
+	Policy     any               `yaml:"policy"`
 }
 
 // secretSchema is a build secret: its id, from an environment variable or

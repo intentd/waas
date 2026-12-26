@@ -73,13 +73,16 @@ func checkImports(f *File, root object) {
 			checkVerify(spec)
 		}
 		if !e.Imports() {
+			if b := e.Build(); (b.Rescan || b.Retest) && b.Policy != BuildIfNotPresent {
+				o.add("%s: build.policy scan and tests run on an image taken from the registry: they need when: if_not_present", at)
+			}
 			continue
 		}
 		if o.Has("project") {
 			o.add("%s: import: true delivers an image as it is: there's no project to build", at)
 		}
-		if b := e.Build(); b.Target != "" || b.Context != "" || len(b.Secrets) > 0 || len(pathsOf(raw)) > 0 {
-			o.add("%s: import: true delivers its Dockerfile's one FROM: build takes only dockerfile and args", at)
+		if b := e.Build(); b.Target != "" || b.Context != "" || len(b.Secrets) > 0 || len(pathsOf(raw)) > 0 || ownPolicy(raw) {
+			o.add("%s: import: true delivers its Dockerfile's one FROM: build takes only dockerfile and args: it is never built, so it has no build policy", at)
 		}
 		for _, t := range TestsOf(e) {
 			if t.Phase == PreBuild {
@@ -128,4 +131,13 @@ func checkVerify(o object) {
 	if err := sign.Check(key, keyless, identity); err != nil {
 		v.add("%s: %v", v.At, err)
 	}
+}
+
+// ownPolicy says e sets a build policy itself, not one it inherits: a
+// repository can default it for services that are built, and an imported one
+// ignores it.
+func ownPolicy(e Entry) bool {
+	b, _ := e["build"].(map[string]any)
+	policy, _ := b["policy"].(map[string]any)
+	return len(policy) > 0
 }

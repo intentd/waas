@@ -217,7 +217,11 @@ waas is before 1.0: fields and flags may change between minor versions, and the 
 
 ## Contributing
 
-waas grows from what deliveries taught the hard way. A fix with a test that shows the case is the best contribution. Decisions belong in the CLI, in Go; the workflows only call it. See [Developing waas](docs/develop.md).
+waas grows from what deliveries taught the hard way. A fix with a test that shows the case is the best contribution. Decisions belong in the CLI, in Go; the workflows only call it. See [CONTRIBUTING.md](CONTRIBUTING.md) and [Developing waas](docs/develop.md).
+
+## Security
+
+Report a vulnerability privately: see [SECURITY.md](SECURITY.md). [The security model](docs/security.md) says what waas holds, what a repository can and can't do, and where the boundary is.
 
 ## License
 
