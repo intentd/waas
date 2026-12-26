@@ -72,7 +72,7 @@ jobs:
 
       - name: Plan
         id: plan
-        uses: intentd/waas/templates/github/plan@main
+        uses: intentd/waas/templates/github/plan@v0.2.0
         with:
           # The rest is the GitOps repository's waas.yaml, and the catalog.
           set: gitops.repo=${{ env.GITOPS_REPO }}
@@ -117,7 +117,7 @@ jobs:
             secret/data/deliver ARTIFACT_REGISTRY
 
       - name: Deliver ${{ matrix.service.name }}
-        uses: intentd/waas/templates/github/deliver@main
+        uses: intentd/waas/templates/github/deliver@v0.2.0
         with:
           service: ${{ matrix.service.name }}
           set: gitops.repo=${{ env.GITOPS_REPO }}
@@ -130,7 +130,7 @@ jobs:
     if: always() && inputs.dry-run == false && needs.plan.outputs.deliver == 'true' && needs.deliver.result != 'skipped'
     steps:
       - name: Notify
-        uses: intentd/waas/templates/github/notify@main
+        uses: intentd/waas/templates/github/notify@v0.2.0
         with:
           webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
           status: ${{ needs.deliver.result }}

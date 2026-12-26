@@ -27,7 +27,7 @@ runs:
         path: ${{ runner.temp }}/waas-results
 
     - name: Set up the waas CLI
-      uses: intentd/waas/templates/github/setup-waas@main
+      uses: intentd/waas/templates/github/setup-waas@v0.2.0
 
     - name: Notify
       shell: bash
