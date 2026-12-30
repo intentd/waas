@@ -1,0 +1,71 @@
+name: CI
+
+# Code changes only: a change to YAML or Markdown (workflows, templates,
+# examples, the README, docs), the assets or the licence alone doesn't run it.
+on:
+  push:
+    branches: [main]
+    paths-ignore: &docs
+      - '**.md'
+      - '**.yml'
+      - '**.yaml'
+      - 'docs/**'
+      - 'assets/**'
+      - 'LICENSE'
+  pull_request:
+    paths-ignore: *docs
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # The signing tests run the real cosign
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Check
+        run: make check
+      # install.sh installs and verifies a real release
+      - name: Install a release
+        env:
+          WAAS_VERSION: v0.1.0
+          WAAS_INSTALL_DIR: ${{ runner.temp }}/waas-bin
+        run: sh install.sh && "$WAAS_INSTALL_DIR/waas" version
+
+  # Known vulnerabilities in the CLI: what a release would ship, caught
+  # before it merges.
+  vuln:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Check for known vulnerabilities
+        run: make vuln
+
+  # The waas binary delivers as a CI does: plan, deliver (a .NET project in
+  # its SDK's image, tests before and after the build, one in jig's cluster),
+  # promote, a failed test, notify; against a registry and GitOps repository
+  # of its own.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # jig, its release's signature checked, for the test in a cluster
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Set up jig
+        env:
+          JIG_INSTALL_DIR: ${{ runner.temp }}/jig-bin
+          JIG_REQUIRE_SIGNATURE: 'true'
+        run: |
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/intentd/jig/main/install.sh | bash
+          echo "$JIG_INSTALL_DIR" >> "$GITHUB_PATH"
+      - name: Deliver end to end
+        run: make e2e

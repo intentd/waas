@@ -1,0 +1,59 @@
+# The jobs of waas's GitLab child pipeline, which waas plan
+# writes: each "deliver <name>" extends .waas-deliver, and "notify" extends
+# .waas-notify. What they do is waas.yaml's; templates/gitlab/delivery.yml's
+# variables are passed down, and these are the deliveries' own.
+
+variables:
+  # The image a delivery runs in: docker's CLI. Projects build in their
+  # toolchain's image, on the docker:dind service.
+  WAAS_DELIVER_IMAGE: docker:cli
+
+.waas-cli:
+  before_script:
+    - if command -v apk >/dev/null; then apk add --no-cache curl git jq cosign >/dev/null; fi
+    - curl -fsSL --retry 3 "$WAAS_SOURCE/install.sh" | WAAS_INSTALL_DIR=/usr/local/bin sh
+
+# One service of the parent pipeline's plan: waas deliver, which records
+# itself. Its result is kept for the notice.
+.waas-deliver:
+  extends: .waas-cli
+  stage: deliver
+  image: $WAAS_DELIVER_IMAGE
+  services: [docker:dind]
+  variables:
+    DOCKER_TLS_CERTDIR: /certs
+  needs:
+    - pipeline: $PARENT_PIPELINE_ID
+      job: waas-plan
+  id_tokens:
+    WAAS_ID_TOKEN:
+      aud: $WAAS_ID_TOKEN_AUDIENCE
+    SIGSTORE_ID_TOKEN:
+      aud: sigstore
+    # What a delivery is recorded with when there is no WAAS_API_KEY.
+    WAAS_API_ID_TOKEN:
+      aud: waas
+  script:
+    # Trivy scans the image, when the platform's policy has image_scan, and
+    # writes the SBOM a signed image carries: the release the policy names,
+    # or the latest.
+    - |
+      if jq -e '.policy.image_scan or (.signing != null and .signing.sbom != false)' plan.json >/dev/null; then
+        trivy_version="$(jq -r '.policy.image_scan.trivy // ""' plan.json)"
+        curl -sfL --retry 3 https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin $trivy_version
+      fi
+    - eval "$WAAS_REGISTRY_LOGIN"
+    - waas deliver --plan plan.json --service "$WAAS_PLAN_SERVICE" --result "waas-results/$WAAS_PLAN_SERVICE.json"
+  artifacts:
+    when: always
+    paths: [waas-results/]
+    expire_in: 1 day
+
+# The run's one notice: every delivery's result; a service without one failed.
+.waas-notify:
+  extends: .waas-cli
+  stage: notify
+  image: $WAAS_IMAGE
+  when: always
+  script:
+    - waas notify --kind workload --results waas-results --expect "$WAAS_EXPECT"

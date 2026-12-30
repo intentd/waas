@@ -1,0 +1,12 @@
+# The GitOps repository's waas.yaml: how waas runs, for every repository
+# delivering through it. The services file, services/services.yaml, says
+# what each delivers.
+services:
+  dir: services
+  # Named in full: services.json beside it holds the same, in JSON.
+  catalog: services.yaml
+deliver:
+  # Every image signed keyless, with the workflow's identity, and its SBOM
+  # attested.
+  signing:
+    keyless: { enabled: true }
